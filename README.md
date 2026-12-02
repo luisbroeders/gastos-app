@@ -5,6 +5,7 @@ App para registrar gastos e ingresos familiares desde el celular, con:
 - **Frontend**: PWA (React + Vite) — se instala en el celular como una app, sin pasar por las tiendas de apps
 - **Offline-first**: podés cargar un gasto sin señal; se guarda en el celular (IndexedDB) y se sincroniza solo cuando vuelve la conexión
 - **Multi-usuario**: vos e Inés ven y cargan los mismos movimientos
+- **Tarjetas de crédito**: compras en cuotas, acumulado por ciclo y revisión del resumen del banco (PDF)
 
 Costo: **$0**, usando los planes free de Supabase y Vercel (alcanzan de sobra para uso familiar).
 
@@ -14,8 +15,13 @@ Costo: **$0**, usando los planes free de Supabase y Vercel (alcanzan de sobra pa
 
 1. Andá a https://supabase.com → creá una cuenta gratis → "New project".
 2. Cuando esté listo, andá a **SQL Editor** → pegá el contenido de `supabase/schema.sql` → **Run**.
-   Esto crea las tablas (`households`, `profiles`, `movimientos`) y las políticas de seguridad
+   Esto crea todas las tablas (`households`, `profiles`, `movimientos`, `categorias`,
+   `compras_tarjeta`, `tarjetas_cierres`, `revisiones_tarjeta`) y las políticas de seguridad
    (cada household solo ve sus propios datos).
+
+   > **Si ya tenías una instalación anterior**, no hace falta volver a correr `schema.sql`:
+   > corré solo los archivos `supabase/migracion_*.sql` que te falten. Cada uno agrega una
+   > tabla o columna sin tocar los datos que ya tenés.
 3. Andá a **Authentication → Users → Add user** y creá dos usuarios (uno para vos, uno para Inés)
    con email + contraseña. Anotá el `UUID` de cada uno (aparece en la lista de usuarios).
 4. Volvé al **SQL Editor** y corré (reemplazando los UUID):
@@ -80,35 +86,113 @@ Queda como un ícono más, se abre sin barra de navegador, y funciona sin conexi
 - El saldo y los totales se calculan siempre localmente a partir de esos datos, así que se ven
   actualizados incluso sin conexión.
 
-## Alcance de esta primera versión
+- Arriba de todo se muestra la fecha de la última sincronización y un botón para sincronizar a mano.
+- Lo que todavía no se subió aparece marcado con ⏳.
+- Editar y borrar también funcionan offline. Los borrados son "lógicos" (el registro se marca como
+  borrado y así desaparece también en el celular del otro). Si dos personas editan lo mismo a la
+  vez, queda la última edición.
 
-Incluido:
-- Carga rápida de gastos/ingresos con fecha, categoría, detalle y monto
-- Listado mensual con saldo corriente y totales por mes
-- Multi-usuario (vos e Inés compartiendo los mismos datos)
-- Funciona offline y sincroniza solo
+## Funciones
 
-Quedó afuera de esta v1 (se puede sumar después):
-- Pagos fijos recurrentes / próximos vencimientos (la hoja "Gastos" y "Próximos Pagos")
+La app tiene cuatro pestañas en la barra de abajo.
+
+### Movimientos
+- **Saldo actual**: saldo inicial del household + ingresos − gastos.
+- **Carga de gastos e ingresos**: fecha, categoría, detalle, monto y forma de pago (opcional, solo
+  para gastos: efectivo, débito, transferencia, billetera digital o alguna de las tarjetas).
+- **Carga por voz**: dictás algo como "supermercado coto 45 mil" y la app completa el monto y sugiere
+  la categoría por palabras clave. Entiende montos dichos en números o en palabras ("cuarenta y
+  cinco mil"). Necesita conexión porque usa el reconocimiento de voz del navegador.
+- **Listado por mes** con el total de cada mes.
+- **Editar y borrar** movimientos ya cargados.
+- **Búsqueda**: por texto (categoría, detalle, forma de pago), por monto (`15000`, `15.000`,
+  `15.000,50`) o por fecha (`2026-10`, `23/10`, `23/10/2026`). No distingue mayúsculas ni tildes.
+
+### Gráficos
+- **Ingresos vs. gastos por mes**, con la opción de excluir categorías del gráfico.
+
+### Tarjeta
+Las compras con tarjeta se registran aparte y **no descuentan del saldo**: se pagan después, con el
+resumen.
+
+- **Compras**: descripción, fecha, monto, tarjeta, cantidad de cuotas y tasa anual (TNA). Con tasa,
+  cada cuota se calcula como (monto + monto × tasa × cuotas/12) / cuotas. Se pueden editar, borrar
+  y buscar.
+- **Fechas de cierre por tarjeta**: para cada tarjeta se cargan el cierre anterior y el próximo.
+  Con eso la app calcula el **acumulado del ciclo actual** de cada tarjeta, contando la cuota que
+  le toca a cada compra en ese ciclo. Los ciclos pasados y futuros se estiman con la duración del
+  ciclo actual.
+- **Revisión de resúmenes**: subís el PDF del resumen del banco (por ahora se reconoce el formato
+  de **BBVA**, Visa y Mastercard). El PDF se lee en el propio celular y no se sube a ningún lado:
+  solo se guardan los consumos extraídos. Si el PDF tiene contraseña, la app la pide.
+  - Cada consumo del resumen se cruza con las compras cargadas en la app. Para que coincidan tienen
+    que cumplir 2 de 3 condiciones: comercio parecido, misma fecha y mismo importe (±$1). En las
+    compras en cuotas se compara la cuota que corresponde a ese resumen.
+  - Lo que no coincide queda en **"A revisar"**: consumos del banco que no cargaste y compras
+    cargadas que no figuran en el resumen. Desde ahí podés confirmar a mano o editar la compra.
+  - Desde la revisión podés actualizar las fechas de cierre de la tarjeta con las del resumen.
+  - Hay una revisión por tarjeta y por resumen. El cruce se recalcula en vivo, así que si corregís
+    una compra, la revisión se actualiza sola.
+
+### Dashboard
+- **Categorías (ABM)**: alta, renombrado y baja de categorías, compartidas entre los usuarios del
+  household. Borrar una categoría no modifica los movimientos que ya la usan. Si todavía no hay
+  ninguna categoría sincronizada, se usa la lista por defecto de `src/categories.ts`.
+
+### Configuración fija en el código
+En `src/categories.ts` están las **formas de pago**, las **tarjetas**, las **categorías por defecto**
+y las **palabras clave** que se usan para sugerir la categoría.
+
+## Pendiente (ideas para más adelante)
+- Pagos fijos recurrentes / próximos vencimientos
 - Seguimiento de ahorros por cuenta/billetera
-- Categorías personalizables desde la app (hoy están hardcodeadas en `src/categories.ts`)
-- Editar/borrar movimientos ya cargados
 - Gráficos por categoría
+- Lectura de resúmenes de otros bancos además de BBVA
+- Administrar formas de pago y tarjetas desde la app
 
 ## Estructura del proyecto
 
 ```
 gastos-app/
   src/
-    App.tsx              # login gate + carga de perfil/household + loop de sync
-    supabaseClient.ts     # cliente de Supabase
-    db.ts                 # base local IndexedDB (Dexie)
-    sync.ts               # push/pull entre IndexedDB y Supabase
-    categories.ts         # categorías por defecto
+    App.tsx                  # login, carga de perfil/household, pestañas y loop de sync
+    main.tsx                 # punto de entrada de React
+    supabaseClient.ts        # cliente de Supabase
+    db.ts                    # base local IndexedDB (Dexie): fuente de verdad de la UI
+    sync.ts                  # push/pull con Supabase + funciones para guardar/editar/borrar
+    types.ts                 # tipos de datos (Movimiento, CompraTarjeta, RevisionTarjeta, ...)
+    categories.ts            # categorías, formas de pago, tarjetas y palabras clave
+    textParser.ts            # interpretación de montos y texto libre (voz y carga manual)
+    useVoiceInput.ts         # hook de reconocimiento de voz (Web Speech API)
+    buscar.ts                # búsqueda por texto, monto y fecha
+    formato.ts               # formato de pesos, dólares y fechas
+    cicloTarjeta.ts          # ciclos de tarjeta y valor de las cuotas
+    resumenTarjeta.ts        # lectura del PDF (pdf.js) y parser del resumen BBVA
+    conciliacion.ts          # cruce entre el resumen y las compras cargadas
+    styles.css
     components/
       Login.tsx
-      ExpenseForm.tsx      # carga de movimientos (funciona offline)
-      MovementList.tsx     # listado + saldo, en vivo desde IndexedDB
+      SyncStatus.tsx             # última sincronización + botón de sincronizar
+      SaldoActual.tsx
+      ExpenseForm.tsx            # carga de movimientos (manual o por voz)
+      FechaSelector.tsx
+      MovementList.tsx           # listado mensual + búsqueda
+      EditMovimientoModal.tsx
+      BuscadorLista.tsx          # campo de búsqueda reutilizable
+      IngresosVsGastosChart.tsx  # gráfico (se carga recién al abrir la pestaña)
+      TarjetaSection.tsx         # pestaña Tarjeta: Compras / Revisión de resúmenes
+      ComprasTarjeta.tsx         # compras, fechas de cierre y acumulado por ciclo
+      EditCompraTarjetaModal.tsx
+      RevisionesTarjeta.tsx      # listado de revisiones
+      NuevaRevision.tsx          # subir y leer el PDF de un resumen
+      RevisionDetalle.tsx        # "A revisar" / "Coincidencias" de una revisión
+      CategoriasAdmin.tsx        # ABM de categorías (pestaña Dashboard)
   supabase/
-    schema.sql             # tablas + RLS, para correr en Supabase
+    schema.sql                   # esquema completo + RLS (instalación nueva)
+    migracion_*.sql              # migraciones para instalaciones existentes
+    reemplazar_con_julio_2026.sql  # script puntual de carga de datos
+  public/icons/                  # íconos de la PWA
 ```
+
+> La lectura de PDF (pdf.js) no se incluye en la instalación inicial de la PWA: se descarga la
+> primera vez que usás "Revisión de resúmenes" y después queda en caché.
