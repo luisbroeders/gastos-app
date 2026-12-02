@@ -199,7 +199,7 @@ export function RevisionDetalle({ revisionId, householdId, onVolver }: Props) {
       {revision.cargos.length > 0 && (
         <details className="cierre-row">
           <summary className="cierre-summary">
-            <span className="cierre-tarjeta-nombre">Impuestos, cargos e intereses</span>
+            <span className="cierre-tarjeta-nombre">Impuestos, cargos y débitos automáticos</span>
             <span className="cierre-badge-ok">{pesos(totalCargos)} · no se comparan</span>
           </summary>
           <div className="rev-lista">

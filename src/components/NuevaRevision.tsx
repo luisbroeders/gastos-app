@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { FileUp, X, Save, AlertTriangle } from 'lucide-react'
 import { TARJETAS } from '../categories'
-import { extraerLineasPDF, parsearResumenBBVA, type ResumenParseado } from '../resumenTarjeta'
+import { extraerLineasPDF, parsearResumen, type ResumenParseado } from '../resumenTarjeta'
 import { guardarRevisionTarjeta } from '../sync'
 import { tituloRevision } from '../conciliacion'
 import { fechaCorta, pesos, dolares } from '../formato'
@@ -34,7 +34,7 @@ export function NuevaRevision({ householdId, userId, userName, existentes, onCan
     setLeyendo(true)
     try {
       const lineas = await extraerLineasPDF(f)
-      const r = parsearResumenBBVA(lineas)
+      const r = parsearResumen(lineas)
       setResumen(r)
       if (r.tarjetaSugerida && !tarjeta) setTarjeta(r.tarjetaSugerida)
     } catch (err) {
@@ -100,7 +100,7 @@ export function NuevaRevision({ householdId, userId, userName, existentes, onCan
 
       <p className="categorias-hint">
         Elegí el PDF del resumen de la tarjeta. Se lee en este dispositivo: el archivo no se sube a ningún
-        lado, solo se guardan los consumos que contiene. Por ahora se reconoce el formato de BBVA.
+        lado, solo se guardan los consumos que contiene. Por ahora se reconocen los resúmenes de BBVA y de Banco Nación.
       </p>
 
       <label className="archivo-btn">
@@ -137,7 +137,7 @@ export function NuevaRevision({ householdId, userId, userName, existentes, onCan
             {resumen.proximoCierre && <div><span>Próximo cierre</span><strong>{fechaCorta(resumen.proximoCierre)}</strong></div>}
             <div><span>Consumos leídos</span><strong>{resumen.consumos.length}</strong></div>
             <div><span>Total consumos</span><strong>{pesos(totalPesos)}{totalUsd > 0 ? ` + ${dolares(totalUsd)}` : ''}</strong></div>
-            <div><span>Impuestos y cargos (no se comparan)</span><strong>{pesos(totalCargos)}</strong></div>
+            <div><span>Impuestos, cargos y débitos automáticos (no se comparan)</span><strong>{pesos(totalCargos)}</strong></div>
           </div>
 
           {resumen.advertencias.length > 0 && (

@@ -5,7 +5,8 @@ import type { ConsumoResumen, CargoResumen } from './types'
 //
 // Todo se procesa en el dispositivo: el PDF no se sube a ningún lado, solo se
 // guardan después los consumos extraídos (en la base de la propia familia).
-// Por ahora se reconoce el formato de los resúmenes de BBVA (Visa/Mastercard).
+// Se reconocen los formatos de BBVA (Visa/Mastercard) y de Banco Nación
+// (Mastercard). `parsearResumen` detecta el formato y usa el parser que toca.
 // ---------------------------------------------------------------------------
 
 export interface ItemTexto {
@@ -156,6 +157,7 @@ const RE_FILA_CONSUMO =
 const RE_FILA_CARGO = /^(\d{2}-[A-Za-z]{3}-\d{2})\s+(.+?)\s+(-?\d[\d.]*,\d{2})$/
 const RE_TOTAL_TITULAR = /^TOTAL CONSUMOS DE (.+?)\s+(-?\d[\d.]*,\d{2})\s+(-?\d[\d.]*,\d{2})$/i
 const RE_CUOTA = /\bC\.(\d{2})\/(\d{2})\b/
+const RE_CUPON_DEBITO_AUTOMATICO = /^0+1$/
 // Borde derecho (en puntos) a partir del cual un importe pertenece a la columna Dólares.
 const BORDE_COLUMNA_USD = 530
 
@@ -244,6 +246,8 @@ export function parsearResumenBBVA(lineas: Linea[]): ResumenParseado {
   const consumos: ConsumoResumen[] = []
   const cargos: CargoResumen[] = []
   const totales = new Map<string, { pesos: number; usd: number }>()
+  // Los débitos automáticos van a cargos, pero el banco los incluye en el total de cada titular.
+  const debitosPorTitular = new Map<string, number>()
   let titular: string | null = null
   let enCargos = false
 
@@ -252,9 +256,16 @@ export function parsearResumenBBVA(lineas: Linea[]): ResumenParseado {
 
     const mTotal = t.match(RE_TOTAL_TITULAR)
     if (mTotal) {
-      totales.set(titularLimpio(mTotal[1]), {
-        pesos: parseImporteResumen(mTotal[2]),
-        usd: parseImporteResumen(mTotal[3]),
+      // Los mismos totales se repiten en el consolidado de la primera hoja (fuera
+      // de un bloque "Consumos ..."): esos se ignoran para no contarlos dos veces.
+      if (!titular) continue
+      // Un mismo titular puede tener más de un bloque de consumos (cada uno con
+      // su total): se acumulan, porque los consumos se suman por nombre.
+      const nombre = titularLimpio(mTotal[1])
+      const previo = totales.get(nombre) ?? { pesos: 0, usd: 0 }
+      totales.set(nombre, {
+        pesos: previo.pesos + parseImporteResumen(mTotal[2]),
+        usd: previo.usd + parseImporteResumen(mTotal[3]),
       })
       titular = null
       continue
@@ -285,6 +296,14 @@ export function parsearResumenBBVA(lineas: Linea[]): ResumenParseado {
       const importe = parseImporteResumen(m[4])
       const usd = esColumnaUsd(linea, original)
       const cuota = original.match(RE_CUOTA)
+      // Débitos automáticos (seguros, peajes, cuotas de clubes...): no se cruzan
+      // con las compras de la app, van con los cargos. BBVA no los rotula, pero
+      // siempre vienen con cupón 000001. (Los cargos solo llevan pesos.)
+      if (!usd && RE_CUPON_DEBITO_AUTOMATICO.test(m[3])) {
+        cargos.push({ fecha, descripcion: descripcionLimpia(original), monto: importe })
+        debitosPorTitular.set(titular, (debitosPorTitular.get(titular) ?? 0) + importe)
+        continue
+      }
       consumos.push({
         id: `c${consumos.length}`,
         fecha,
@@ -308,7 +327,7 @@ export function parsearResumenBBVA(lineas: Linea[]): ResumenParseado {
   // --- Validación: lo extraído tiene que sumar lo que dice el propio resumen ---
   for (const [nombre, tot] of totales) {
     const delTitular = consumos.filter((c) => c.titular === nombre)
-    const sumaPesos = delTitular.reduce((a, c) => a + (c.monto ?? 0), 0)
+    const sumaPesos = delTitular.reduce((a, c) => a + (c.monto ?? 0), 0) + (debitosPorTitular.get(nombre) ?? 0)
     const sumaUsd = delTitular.reduce((a, c) => a + (c.usd ?? 0), 0)
     if (Math.abs(sumaPesos - tot.pesos) > 0.01) {
       advertencias.push(
@@ -332,10 +351,10 @@ export function parsearResumenBBVA(lineas: Linea[]): ResumenParseado {
   }
 
   if (!cierreActual || !cierreAnterior) {
-    throw new Error('No pude leer las fechas de cierre del resumen. ¿Es un resumen de tarjeta de BBVA?')
+    throw new Error(`No pude leer las fechas de cierre del resumen. ${FORMATOS_SOPORTADOS}`)
   }
   if (consumos.length === 0) {
-    throw new Error('No encontré consumos en el PDF. Por ahora solo se reconoce el formato de los resúmenes de BBVA.')
+    throw new Error(`No encontré consumos en el PDF. ${FORMATOS_SOPORTADOS}`)
   }
 
   return {
@@ -355,4 +374,183 @@ export function parsearResumenBBVA(lineas: Linea[]): ResumenParseado {
 
 function fmt(n: number): string {
   return new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(n)
+}
+
+const FORMATOS_SOPORTADOS = 'Por ahora se reconocen los resúmenes de BBVA y de Banco Nación.'
+
+// ---------- Parser del formato Banco Nación ----------
+//
+// Encabezado con un dato por rótulo, en la misma línea:
+//   "Estado de cuenta al : 19-Nov-26   Saldo actual: $ 253.075,80  U$S 0,00"   (cierre actual)
+//   "Cierre Anterior : 22-Oct-26 ... Proximo Cierre : 24-Dic-26"
+// Detalle (después de "DETALLE DEL MES"), agrupado en secciones
+// (COMPRAS DEL MES, DEBITOS AUTOMATICOS, CUOTAS DEL MES):
+//   "11-May-26 NALDO COM AR 07/12 00444 87499,91"   (fecha, comercio, cuota, cupón, pesos)
+// y cada bloque de un titular/adicional cierra con su total:
+//   "TOTAL TITULAR BROEDERS LUIS MANUE 253075,80 0,00"
+// Las tarjetas de Nación de la familia no operan en dólares: la columna DOLAR se ignora.
+
+/** CUIT del Banco de la Nación Argentina (el nombre del banco va en el logo, que es una imagen). */
+const CUIT_BNA = '30-50001091-2'
+
+const RE_FILA_CONSUMO_BNA =
+  /^(\d{2}-[A-Za-z]{3}-\d{2})\s+(.+?)(?:\s+(\d{2})\/(\d{2}))?\s+(\d{4,8})\s+(-?\d[\d.]*,\d{2})(?:\s+-?\d[\d.]*,\d{2})?$/
+const RE_FILA_SIN_CUPON_BNA = /^(\d{2}-[A-Za-z]{3}-\d{2})\s+(.+?)\s+(-?\d[\d.]*,\d{2})(?:\s+-?\d[\d.]*,\d{2})?$/
+const RE_TOTAL_BNA = /^TOTAL\s+(?:TITULAR|ADICIONAL)\s+(.+?)\s+(-?\d[\d.]*,\d{2})(?:\s+-?\d[\d.]*,\d{2})?$/i
+// Secciones del detalle cuyas filas no son compras (no se cruzan con la app).
+const RE_SECCION_CARGOS_BNA = /DEBITOS? AUTOMATICOS?|IMPUESTO|INTERES|CARGO|COMISION|PERCEPCION|SELLOS|\bIVA\b/
+
+/** ¿Las líneas son de un resumen de Banco Nación? */
+export function esResumenBNA(lineas: Linea[]): boolean {
+  const texto = lineas.map((l) => sinAcentos(l.texto).toUpperCase()).join('\n')
+  return texto.includes('ESTADO DE CUENTA AL') && texto.includes('DETALLE DEL MES')
+}
+
+/** Primera fecha que aparece después de `rotulo` en el texto (ambos ya normalizados). */
+function fechaTras(texto: string, rotulo: string): string | null {
+  const i = texto.indexOf(rotulo)
+  return i >= 0 ? fechasDe(texto.slice(i + rotulo.length))[0] ?? null : null
+}
+
+function importesTras(texto: string, rotulo: string): number[] {
+  const i = texto.indexOf(rotulo)
+  return i >= 0 ? importesDe(texto.slice(i + rotulo.length)) : []
+}
+
+export function parsearResumenBNA(lineas: Linea[]): ResumenParseado {
+  const advertencias: string[] = []
+  const norm = lineas.map((l) => sinAcentos(l.texto).toUpperCase())
+  // El encabezado se repite en cada hoja: alcanza con la primera aparición de cada rótulo.
+  const primeraCon = (rotulo: string) => norm.find((t) => t.includes(rotulo)) ?? ''
+
+  // --- Encabezado ---
+  const cierreActual = fechaTras(primeraCon('ESTADO DE CUENTA AL'), 'ESTADO DE CUENTA AL')
+  const vencimientoActual = fechaTras(primeraCon('VENCIMIENTO ACTUAL'), 'VENCIMIENTO ACTUAL')
+  const cierreAnterior = fechaTras(primeraCon('CIERRE ANTERIOR'), 'CIERRE ANTERIOR')
+  const proximoCierre = fechaTras(primeraCon('PROXIMO CIERRE'), 'PROXIMO CIERRE')
+  const proximoVencimiento = fechaTras(primeraCon('PROXIMO VENCIMIENTO'), 'PROXIMO VENCIMIENTO')
+  const saldos = importesTras(primeraCon('SALDO ACTUAL:'), 'SALDO ACTUAL:')
+  const saldoPesos = saldos[0] ?? null
+  const saldoUsd = saldos[1] ?? null
+  const saldoPendiente = importesTras(primeraCon('SALDO PENDIENTE'), 'SALDO PENDIENTE')[0] ?? 0
+
+  // --- Detalle del mes ---
+  const consumos: ConsumoResumen[] = []
+  const cargos: CargoResumen[] = []
+  const totales: Array<{ nombre: string; total: number; leido: number }> = []
+  // Las filas de un titular vienen ANTES de su total: quedan pendientes hasta encontrarlo.
+  let pendientes: ConsumoResumen[] = []
+  let sumaBloque = 0
+  let sumaDetalle = 0
+  let enDetalle = false
+  let seccionCargos = false
+
+  for (let i = 0; i < lineas.length; i++) {
+    const t = lineas[i].texto
+    const n = norm[i]
+
+    if (n.startsWith('DETALLE DEL MES')) {
+      enDetalle = true
+      seccionCargos = false
+      continue
+    }
+    if (n.startsWith('RESUMEN CONSOLIDADO')) {
+      enDetalle = false
+      continue
+    }
+    if (!enDetalle) continue
+
+    const mTotal = t.match(RE_TOTAL_BNA)
+    if (mTotal) {
+      const nombre = titularLimpio(mTotal[1])
+      for (const c of pendientes) c.titular = nombre
+      totales.push({ nombre, total: parseImporteResumen(mTotal[2]), leido: sumaBloque })
+      pendientes = []
+      sumaBloque = 0
+      continue
+    }
+
+    const mConsumo = t.match(RE_FILA_CONSUMO_BNA)
+    const mSinCupon = mConsumo ? null : t.match(RE_FILA_SIN_CUPON_BNA)
+    const m = mConsumo ?? mSinCupon
+    const fecha = m ? parseFechaResumen(m[1]) : null
+
+    if (!m || !fecha) {
+      // Rótulo de sección (ej: "CUOTAS DEL MES"): sin fecha ni importes.
+      if (!/\d,\d{2}\b/.test(t) && /[A-Z]/.test(n)) seccionCargos = RE_SECCION_CARGOS_BNA.test(n)
+      continue
+    }
+
+    const descripcion = m[2].trim()
+    const importe = parseImporteResumen(mConsumo ? mConsumo[6] : mSinCupon![3])
+    sumaBloque += importe
+    sumaDetalle += importe
+
+    if (mConsumo && !seccionCargos && !RE_SECCION_CARGOS_BNA.test(sinAcentos(descripcion).toUpperCase())) {
+      const cuota = mConsumo[3] ? { n: parseInt(mConsumo[3], 10), total: parseInt(mConsumo[4], 10) } : null
+      const consumo: ConsumoResumen = {
+        id: `c${consumos.length}`,
+        fecha,
+        descripcion,
+        descripcionOriginal: cuota ? `${descripcion} ${mConsumo[3]}/${mConsumo[4]}` : descripcion,
+        monto: importe,
+        usd: null,
+        cuota,
+        cupon: mConsumo[5],
+        titular: 'Titular', // se reemplaza por el nombre al llegar al "TOTAL TITULAR ..."
+      }
+      consumos.push(consumo)
+      pendientes.push(consumo)
+    } else {
+      cargos.push({ fecha, descripcion, monto: importe })
+    }
+  }
+
+  // --- Validación: lo leído tiene que sumar lo que dice el propio resumen ---
+  for (const tot of totales) {
+    if (Math.abs(tot.leido - tot.total) > 0.01) {
+      advertencias.push(`Consumos de ${tot.nombre}: se leyeron ${fmt(tot.leido)} pero el resumen indica ${fmt(tot.total)}.`)
+    }
+  }
+  if (totales.length === 0) advertencias.push('No se encontraron los totales por titular para validar la lectura.')
+  if (saldoPesos !== null && Math.abs(saldoPendiente + sumaDetalle - saldoPesos) > 0.01) {
+    advertencias.push(
+      `El detalle suma ${fmt(sumaDetalle)}${saldoPendiente ? ` (más ${fmt(saldoPendiente)} de saldo pendiente)` : ''} pero el saldo actual es ${fmt(saldoPesos)}.`
+    )
+  }
+
+  // --- Tarjeta sugerida ---
+  const todo = norm.join(' ')
+  let tarjetaSugerida: string | null = null
+  if ((todo.includes(CUIT_BNA) || todo.includes('BANCO NACION')) && todo.includes('MASTERCARD')) {
+    tarjetaSugerida = 'Mastercard BNA'
+  }
+
+  if (!cierreActual || !cierreAnterior) {
+    throw new Error(`No pude leer las fechas de cierre del resumen. ${FORMATOS_SOPORTADOS}`)
+  }
+  if (consumos.length === 0 && cargos.length === 0) {
+    throw new Error(`No encontré consumos en el PDF. ${FORMATOS_SOPORTADOS}`)
+  }
+
+  return {
+    cierreAnterior,
+    cierreActual,
+    vencimientoActual,
+    proximoCierre,
+    proximoVencimiento,
+    saldoPesos,
+    saldoUsd,
+    consumos,
+    cargos,
+    advertencias,
+    tarjetaSugerida,
+  }
+}
+
+// ---------- Detección del formato ----------
+
+/** Lee un resumen en cualquiera de los formatos soportados (BBVA o Banco Nación). */
+export function parsearResumen(lineas: Linea[]): ResumenParseado {
+  return esResumenBNA(lineas) ? parsearResumenBNA(lineas) : parsearResumenBBVA(lineas)
 }

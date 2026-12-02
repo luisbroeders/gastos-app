@@ -122,9 +122,13 @@ resumen.
   Con eso la app calcula el **acumulado del ciclo actual** de cada tarjeta, contando la cuota que
   le toca a cada compra en ese ciclo. Los ciclos pasados y futuros se estiman con la duración del
   ciclo actual.
-- **Revisión de resúmenes**: subís el PDF del resumen del banco (por ahora se reconoce el formato
-  de **BBVA**, Visa y Mastercard). El PDF se lee en el propio celular y no se sube a ningún lado:
+- **Revisión de resúmenes**: subís el PDF del resumen del banco (por ahora se reconocen los formatos
+  de **BBVA**, Visa y Mastercard, y de **Banco Nación**, Mastercard). La app detecta el formato
+  sola y sugiere la tarjeta. El PDF se lee en el propio celular y no se sube a ningún lado:
   solo se guardan los consumos extraídos. Si el PDF tiene contraseña, la app la pide.
+  - Los **débitos automáticos** (seguros, peajes, clubes, etc.) se toman como cargos, igual que
+    los impuestos: se suman al total pero no se cruzan con las compras. En Nación vienen en su
+    propia sección; en BBVA no están rotulados y se reconocen por el cupón `000001`.
   - Cada consumo del resumen se cruza con las compras cargadas en la app. Para que coincidan tienen
     que cumplir 2 de 3 condiciones: comercio parecido, misma fecha y mismo importe (±$1). En las
     compras en cuotas se compara la cuota que corresponde a ese resumen.
@@ -147,7 +151,7 @@ y las **palabras clave** que se usan para sugerir la categoría.
 - Pagos fijos recurrentes / próximos vencimientos
 - Seguimiento de ahorros por cuenta/billetera
 - Gráficos por categoría
-- Lectura de resúmenes de otros bancos además de BBVA
+- Lectura de resúmenes de otros bancos además de BBVA y Banco Nación
 - Administrar formas de pago y tarjetas desde la app
 
 ## Estructura del proyecto
@@ -167,7 +171,7 @@ gastos-app/
     buscar.ts                # búsqueda por texto, monto y fecha
     formato.ts               # formato de pesos, dólares y fechas
     cicloTarjeta.ts          # ciclos de tarjeta y valor de las cuotas
-    resumenTarjeta.ts        # lectura del PDF (pdf.js) y parser del resumen BBVA
+    resumenTarjeta.ts        # lectura del PDF (pdf.js) y parsers de BBVA y Banco Nación
     conciliacion.ts          # cruce entre el resumen y las compras cargadas
     styles.css
     components/
