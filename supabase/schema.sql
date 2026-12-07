@@ -60,9 +60,16 @@ create table if not exists compras_tarjeta (
   fecha date not null,
   descripcion text not null,
   monto numeric(14,2) not null check (monto > 0),
+  moneda text not null default 'ARS' check (moneda in ('ARS', 'USD')), -- moneda de `monto`
   tarjeta text null,
   cuotas integer not null default 1,
   tasa numeric(6,2) not null default 0,
+  -- Carga automática desde avisos de Gmail (ver migracion_avisos_gmail.sql)
+  origen text not null default 'manual' check (origen in ('manual', 'email')),
+  cuotas_confirmadas boolean not null default true,
+  editado_manual boolean not null default false,
+  tarjeta_last4 text null check (tarjeta_last4 ~ '^[0-9]{4}$'),
+  posible_duplicado boolean not null default false,
   created_by uuid references profiles(id),
   created_by_nombre text,
   updated_at timestamptz not null default now(),
@@ -203,3 +210,11 @@ create policy "update revisiones_tarjeta same household" on revisiones_tarjeta
 --   ('<uuid-usuario-ines>', '<uuid-household>', 'Inés');
 --
 -- Los uuid de usuario se ven en Authentication -> Users.
+
+-- =========================================================
+-- Avisos de consumo por mail (Gmail -> Apps Script -> Edge Function)
+-- Tablas tarjetas_alias y notificaciones_tarjeta, sus políticas y el trigger
+-- que completa la tarjeta al asignar un alias: están en
+-- supabase/migracion_avisos_gmail.sql (correrlo después de este archivo; la
+-- semilla de alias del final solo aplica si hay un único household).
+-- =========================================================

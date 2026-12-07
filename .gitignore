@@ -7,3 +7,5 @@ dist-ssr
 .vercel
 *.log
 .DS_Store
+# Mails originales (datos personales): no se commitean
+fixtures/raw/

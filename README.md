@@ -6,6 +6,7 @@ App para registrar gastos e ingresos familiares desde el celular, con:
 - **Offline-first**: podés cargar un gasto sin señal; se guarda en el celular (IndexedDB) y se sincroniza solo cuando vuelve la conexión
 - **Multi-usuario**: vos e Inés ven y cargan los mismos movimientos
 - **Tarjetas de crédito**: compras en cuotas, acumulado por ciclo y revisión del resumen del banco (PDF)
+- **Carga automática desde Gmail**: los mails de aviso de consumo (BBVA y Prisma/Payway) crean las compras solos
 
 Costo: **$0**, usando los planes free de Supabase y Vercel (alcanzan de sobra para uso familiar).
 
@@ -115,13 +116,13 @@ La app tiene cuatro pestañas en la barra de abajo.
 Las compras con tarjeta se registran aparte y **no descuentan del saldo**: se pagan después, con el
 resumen.
 
-- **Compras**: descripción, fecha, monto, tarjeta, cantidad de cuotas y tasa anual (TNA). Con tasa,
-  cada cuota se calcula como (monto + monto × tasa × cuotas/12) / cuotas. Se pueden editar, borrar
-  y buscar.
+- **Compras**: descripción, fecha, monto, moneda (**pesos o dólares**), tarjeta, cantidad de cuotas
+  y tasa anual (TNA). Con tasa, cada cuota se calcula como (monto + monto × tasa × cuotas/12) / cuotas.
+  Las compras en dólares van en un solo pago (sin cuotas ni tasa). Se pueden editar, borrar y buscar.
 - **Fechas de cierre por tarjeta**: para cada tarjeta se cargan el cierre anterior y el próximo.
   Con eso la app calcula el **acumulado del ciclo actual** de cada tarjeta, contando la cuota que
   le toca a cada compra en ese ciclo. Los ciclos pasados y futuros se estiman con la duración del
-  ciclo actual.
+  ciclo actual. Pesos y dólares se acumulan por separado (no se convierten).
 - **Revisión de resúmenes**: subís el PDF del resumen del banco (por ahora se reconocen los formatos
   de **BBVA**, Visa y Mastercard, y de **Banco Nación**, Mastercard). La app detecta el formato
   sola y sugiere la tarjeta. El PDF se lee en el propio celular y no se sube a ningún lado:
@@ -130,15 +131,39 @@ resumen.
     los impuestos: se suman al total pero no se cruzan con las compras. En Nación vienen en su
     propia sección; en BBVA no están rotulados y se reconocen por el cupón `000001`.
   - Cada consumo del resumen se cruza con las compras cargadas en la app. Para que coincidan tienen
-    que cumplir 2 de 3 condiciones: comercio parecido, misma fecha y mismo importe (±$1). En las
-    compras en cuotas se compara la cuota que corresponde a ese resumen.
+    que cumplir 2 de 3 condiciones: comercio parecido, misma fecha y mismo importe (±1). En las
+    compras en cuotas se compara la cuota que corresponde a ese resumen. Las compras en dólares se
+    comparan con la columna Dólares del resumen.
   - Lo que no coincide queda en **"A revisar"**: consumos del banco que no cargaste y compras
     cargadas que no figuran en el resumen. Desde ahí podés confirmar a mano o editar la compra.
   - Desde la revisión podés actualizar las fechas de cierre de la tarjeta con las del resumen.
   - Hay una revisión por tarjeta y por resumen. El cruce se recalcula en vivo, así que si corregís
     una compra, la revisión se actualiza sola.
 
+- **Avisos por mail (carga automática)**: un script de Google Apps Script lee los mails de aviso de
+  consumo de BBVA y de Prisma/Payway y los manda a una Edge Function de Supabase, que crea las compras
+  solas (llegan a los celulares por el sync). La instalación paso a paso está en
+  [docs/avisos-gmail.md](docs/avisos-gmail.md).
+  - Las compras que llegan por mail tienen el ícono de un sobre. Igual que las manuales, **no
+    descuentan del saldo** y entran en el acumulado del ciclo.
+  - **Los avisos no duplican gastos.** Un aviso es el mismo consumo que una compra existente si
+    coinciden **al menos 2 de 3**: comercio/descripción (parecidos), fecha (el día, sin la hora) y
+    monto, con las fechas a 3 días o menos y la misma tarjeta (o la compra sin tarjeta). En ese caso
+    el aviso se vincula a esa compra en vez de crear otra: sirve para el aviso gemelo de la otra
+    fuente (BBVA y Prisma, en cualquier orden) y para lo que ya cargaste a mano. Dos avisos de la
+    misma fuente son siempre dos compras distintas.
+  - BBVA no informa cuotas: hasta que llega el aviso de Prisma, la compra muestra **"¿cuotas?"**
+    (tocala para confirmarlas).
+  - Las compras que editaste o borraste no se tocan. Los avisos de débito, rechazo o con un formato
+    desconocido no crean nada.
+  - **Tarjeta → Avisos** muestra los avisos por revisar (tarjeta sin asignar, no se pudo leer,
+    ignorados), con el texto del mail y las acciones asignar tarjeta, crear compra a mano y descartar.
+    También muestra las compras donde el banco informa otra cantidad de cuotas ("aplicar"), y la fecha
+    del último aviso procesado. Necesita conexión.
+
 ### Dashboard
+- **Tarjetas de los avisos por mail**: qué tarjeta corresponde a cada terminación (últimos 4
+  dígitos). Al cargar una, se completan las compras que llegaron sin tarjeta.
 - **Categorías (ABM)**: alta, renombrado y baja de categorías, compartidas entre los usuarios del
   household. Borrar una categoría no modifica los movimientos que ya la usan. Si todavía no hay
   ninguna categoría sincronizada, se usa la lista por defecto de `src/categories.ts`.
@@ -153,6 +178,17 @@ y las **palabras clave** que se usan para sugerir la categoría.
 - Gráficos por categoría
 - Lectura de resúmenes de otros bancos además de BBVA y Banco Nación
 - Administrar formas de pago y tarjetas desde la app
+- Que la revisión de resúmenes PDF corrija las cuotas de las compras que llegaron por mail sin cuotas
+  confirmadas (`cuotas_confirmadas = false`), usando la marca de cuota del resumen (ej. "C.02/03")
+- Carga automática de compras con tarjeta de **débito** desde los avisos (hoy se registran como
+  ignoradas)
+
+## Tests
+
+```bash
+npm test             # Vitest: parser y unificación de los avisos por mail (fixtures en fixtures/avisos/)
+npm run test:tipos   # chequeo de tipos del código compartido con la Edge Function
+```
 
 ## Estructura del proyecto
 
@@ -173,6 +209,7 @@ gastos-app/
     cicloTarjeta.ts          # ciclos de tarjeta y valor de las cuotas
     resumenTarjeta.ts        # lectura del PDF (pdf.js) y parsers de BBVA y Banco Nación
     conciliacion.ts          # cruce entre el resumen y las compras cargadas
+    avisos.ts                # lectura online de los avisos por mail (notificaciones_tarjeta)
     styles.css
     components/
       Login.tsx
@@ -184,17 +221,27 @@ gastos-app/
       EditMovimientoModal.tsx
       BuscadorLista.tsx          # campo de búsqueda reutilizable
       IngresosVsGastosChart.tsx  # gráfico (se carga recién al abrir la pestaña)
-      TarjetaSection.tsx         # pestaña Tarjeta: Compras / Revisión de resúmenes
+      TarjetaSection.tsx         # pestaña Tarjeta: Compras / Revisión de resúmenes / Avisos
       ComprasTarjeta.tsx         # compras, fechas de cierre y acumulado por ciclo
       EditCompraTarjetaModal.tsx
       RevisionesTarjeta.tsx      # listado de revisiones
       NuevaRevision.tsx          # subir y leer el PDF de un resumen
       RevisionDetalle.tsx        # "A revisar" / "Coincidencias" de una revisión
       CategoriasAdmin.tsx        # ABM de categorías (pestaña Dashboard)
+      AliasTarjetasAdmin.tsx     # últimos 4 dígitos -> tarjeta (pestaña Dashboard)
+      AvisosPorRevisar.tsx       # avisos por mail a revisar (pestaña Tarjeta -> Avisos)
   supabase/
     schema.sql                   # esquema completo + RLS (instalación nueva)
     migracion_*.sql              # migraciones para instalaciones existentes
     reemplazar_con_julio_2026.sql  # script puntual de carga de datos
+    config.toml                  # config mínima de la CLI (verify_jwt = false de la función)
+    functions/
+      ingest-tarjeta-email/      # Edge Function que recibe los avisos de Gmail
+      _shared/                   # parser y unificación de avisos (TypeScript puro, testeado)
+  gmail-script/Code.gs           # script de Google Apps Script (se copia a script.google.com)
+  docs/avisos-gmail.md           # guía de instalación de la carga automática
+  tests/avisos/                  # tests de Vitest
+  fixtures/avisos/               # mails de ejemplo saneados (fixtures/raw/ está en .gitignore)
   public/icons/                  # íconos de la PWA
 ```
 

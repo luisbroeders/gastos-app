@@ -8,6 +8,7 @@ import { ExpenseForm } from './components/ExpenseForm'
 import { MovementList } from './components/MovementList'
 import { SaldoActual } from './components/SaldoActual'
 import { CategoriasAdmin } from './components/CategoriasAdmin'
+import { AliasTarjetasAdmin } from './components/AliasTarjetasAdmin'
 import { TarjetaSection } from './components/TarjetaSection'
 import { SyncStatus } from './components/SyncStatus'
 const IngresosVsGastosChart = lazy(() =>
@@ -167,7 +168,12 @@ export default function App() {
         <TarjetaSection household={household} userId={profile.id} userName={profile.display_name} />
       )}
 
-      {tab === 'dashboard' && <CategoriasAdmin householdId={household.id} />}
+      {tab === 'dashboard' && (
+        <>
+          <CategoriasAdmin householdId={household.id} />
+          <AliasTarjetasAdmin householdId={household.id} />
+        </>
+      )}
 
       <nav className="bottom-nav">
         <div className="bottom-nav-inner">

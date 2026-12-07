@@ -1,0 +1,15 @@
+{
+  // Chequeo de tipos del parser/unificación de avisos (código compartido con la
+  // Edge Function, que usa imports con extensión .ts al estilo Deno). Los tests los corre Vitest.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["supabase/functions/_shared"]
+}

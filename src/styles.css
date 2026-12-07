@@ -832,3 +832,45 @@ header h1 {
 .buscador-icono { position: absolute; left: 11px; opacity: .6; pointer-events: none; }
 .buscador-limpiar { position: absolute; right: 6px; background: none; border: 0; color: var(--text); opacity: .7; padding: 6px; cursor: pointer; display: flex; }
 .buscador-resultados { font-size: 12px; opacity: .7; margin: 0 0 8px 2px; }
+
+/* ---------- Compras cargadas desde avisos por mail ---------- */
+.compra-marcas { display: flex; flex-wrap: wrap; gap: 4px; margin: 1px 0; }
+.marca-aviso {
+  border: 1px solid rgba(255, 210, 122, 0.45);
+  background: rgba(255, 210, 122, 0.1);
+  color: #ffd27a;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.marca-aviso.duplicado { border-color: rgba(255, 107, 129, 0.45); background: rgba(255, 107, 129, 0.1); color: var(--negative); }
+
+.avisos-estado { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--text-muted); margin: 0 0 12px; }
+.avisos-estado.viejo { color: #ffd27a; }
+.aviso-item { display: flex; flex-direction: column; gap: 8px; }
+.aviso-item .rev-item-main { gap: 3px; }
+.aviso-chip { display: inline-block; font-size: 0.64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em;
+  border-radius: 6px; padding: 1px 6px; margin-right: 6px; background: var(--surface-2); color: var(--text-muted); }
+.aviso-chip.sin_tarjeta { color: var(--teal); }
+.aviso-chip.error { color: var(--negative); }
+.aviso-chip.ignorada { color: #ffd27a; }
+.aviso-motivo { font-size: 0.74rem; color: #ffd27a; }
+.aviso-texto { font-size: 0.72rem; color: var(--text-muted); white-space: pre-wrap; word-break: break-word;
+  background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px 10px; margin: 4px 0 0; max-height: 180px; overflow: auto; }
+.aviso-acciones { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.aviso-acciones select { flex: 1; min-width: 140px; }
+.aviso-acciones button, .alias-form button {
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  border-radius: var(--radius-sm); padding: 7px 10px; font-size: 0.76rem; font-weight: 600; cursor: pointer;
+}
+.aviso-acciones button.primario, .alias-form button.primario { background: var(--violet); border-color: var(--violet); }
+.aviso-acciones button:disabled, .alias-form button:disabled { opacity: 0.5; cursor: default; }
+.aviso-acciones select, .alias-form select, .alias-form input {
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 7px 8px; font-size: 0.8rem;
+}
+.alias-form { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.alias-form input { width: 90px; }
+.alias-form select { flex: 1; min-width: 150px; }

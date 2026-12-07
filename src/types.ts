@@ -40,20 +40,68 @@ export interface Categoria {
   synced: 0 | 1 // solo local
 }
 
+export type Moneda = 'ARS' | 'USD'
+export type OrigenCompra = 'manual' | 'email'
+
 export interface CompraTarjeta {
   id: string // uuid, generado en el cliente
   household_id: string
   fecha: string // YYYY-MM-DD
   descripcion: string
-  monto: number
+  monto: number // en la moneda de `moneda`
+  moneda?: Moneda // las compras cargadas antes de existir este campo no lo tienen: valen como 'ARS' (ver monedaDe)
   tarjeta: string | null // opcional
   cuotas: number // opcional para el usuario; por defecto 1
   tasa: number // opcional para el usuario; por defecto 0 (%)
-  created_by: string
+  // --- Carga automática desde los avisos de Gmail (ausentes en compras viejas: ver sync.ts) ---
+  origen?: OrigenCompra // 'email' = la creó un aviso; por defecto 'manual'
+  cuotas_confirmadas?: boolean // false = el aviso no informaba cuotas (BBVA) y nadie las confirmó; por defecto true
+  editado_manual?: boolean // true = el usuario la editó: los avisos no la vuelven a tocar
+  tarjeta_last4?: string | null // últimos 4 dígitos informados por el aviso
+  posible_duplicado?: boolean // había más de una compra manual que podía ser este consumo
+  created_by: string | null // null en las compras creadas por un aviso
   created_by_nombre?: string
   updated_at: string
   deleted: 0 | 1
   synced: 0 | 1 // solo local
+}
+
+/** Últimos 4 dígitos de una tarjeta -> tarjeta de la app (para las compras que llegan por mail). */
+export interface TarjetaAlias {
+  id: string // uuid; se reutiliza si se vuelve a crear el alias de la misma terminación
+  household_id: string
+  last4: string
+  tarjeta: string // uno de TARJETAS
+  updated_at: string
+  deleted: 0 | 1
+  synced: 0 | 1 // solo local
+}
+
+export type FuenteAviso = 'bbva' | 'prisma'
+export type EstadoAviso = 'vinculada' | 'sin_tarjeta' | 'ignorada' | 'error' | 'descartada'
+
+/** Un mail de aviso procesado (tabla notificaciones_tarjeta; se lee online, no se guarda en Dexie). */
+export interface NotificacionTarjeta {
+  id: string
+  household_id: string
+  gmail_message_id: string
+  fuente: FuenteAviso
+  recibido_at: string | null
+  tipo_aviso: 'consumo' | 'debito_automatico' | 'otro'
+  tarjeta_last4: string | null
+  marca: string | null
+  titular: string | null
+  comercio_raw: string | null
+  fecha: string | null
+  hora: string | null
+  moneda: Moneda | null
+  monto: number | null
+  cuotas: number | null // null = el aviso no informa cuotas
+  estado: EstadoAviso
+  error: string | null
+  compra_id: string | null
+  texto_plano: string | null
+  created_at: string
 }
 
 export interface TarjetaCierre {

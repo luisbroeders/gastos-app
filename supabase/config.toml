@@ -1,0 +1,8 @@
+# Configuración mínima de Supabase CLI (npx supabase ...) para desplegar las Edge Functions.
+# No se usa para desarrollo local con Docker.
+project_id = "gastos-app"
+
+[functions.ingest-tarjeta-email]
+# La función se autentica con el header x-ingest-secret (lo manda el script de Gmail),
+# no con el login de un usuario de la app.
+verify_jwt = false

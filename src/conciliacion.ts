@@ -1,4 +1,5 @@
-import type { CompraTarjeta, ConsumoResumen, RevisionTarjeta } from './types'
+import type { CompraTarjeta, ConsumoResumen, Moneda, RevisionTarjeta } from './types'
+import { monedaDe } from './formato'
 import { parseFechaLocal, diasEntre, numeroDeCicloResumen, calcularValorCuota } from './cicloTarjeta'
 
 // ---------------------------------------------------------------------------
@@ -6,7 +7,8 @@ import { parseFechaLocal, diasEntre, numeroDeCicloResumen, calcularValorCuota } 
 // mano en la app. Dos ítems "coinciden" si cumplen 2 de estas 3 condiciones:
 //   - nombre del comercio parecido
 //   - misma fecha
-//   - mismo importe (tolerancia de $1 por redondeos)
+//   - mismo importe (tolerancia de $1 por redondeos), en la moneda de la compra:
+//     las compras en dólares se comparan con la columna Dólares del resumen
 // ---------------------------------------------------------------------------
 
 export const TOLERANCIA_IMPORTE = 1
@@ -17,7 +19,8 @@ export interface ItemApp {
   compra: CompraTarjeta
   fecha: string
   descripcion: string
-  monto: number // total si es 1 cuota; valor de la cuota si es en cuotas
+  monto: number // total si es 1 cuota; valor de la cuota si es en cuotas (en `moneda`)
+  moneda: Moneda
   cuota: { n: number; total: number } | null // cuota que le toca a este resumen según la app
   esperado: boolean // ¿le corresponde a este período?
 }
@@ -45,7 +48,9 @@ export interface Conciliacion {
     resumenUsd: number
     appEsperadoPesos: number
     resumenARevisarPesos: number
+    resumenARevisarUsd: number
     appARevisarPesos: number
+    appARevisarUsd: number
   }
 }
 
@@ -110,6 +115,7 @@ function armarItemsApp(revision: RevisionTarjeta, compras: CompraTarjeta[]): Ite
         fecha: c.fecha,
         descripcion: c.descripcion,
         monto: c.monto,
+        moneda: monedaDe(c),
         cuota: null,
         esperado,
       })
@@ -123,6 +129,7 @@ function armarItemsApp(revision: RevisionTarjeta, compras: CompraTarjeta[]): Ite
         fecha: c.fecha,
         descripcion: c.descripcion,
         monto: calcularValorCuota(c.monto, cuotas, c.tasa),
+        moneda: monedaDe(c),
         cuota: esperado ? { n: i + 1, total: cuotas } : null,
         esperado,
       })
@@ -133,11 +140,17 @@ function armarItemsApp(revision: RevisionTarjeta, compras: CompraTarjeta[]): Ite
 
 // ---------- Cruce ----------
 
+/** Importe del consumo del resumen en la moneda indicada (null si el consumo es en la otra moneda). */
+export function importeResumenEn(s: ConsumoResumen, moneda: Moneda): number | null {
+  return moneda === 'USD' ? s.usd : s.monto
+}
+
 function condicionesDe(s: ConsumoResumen, a: ItemApp): Condiciones {
+  const importeResumen = importeResumenEn(s, a.moneda)
   return {
     nombre: nombresSimilares(s.descripcion, a.descripcion),
     fecha: s.fecha === a.fecha,
-    importe: s.monto !== null && Math.abs(s.monto - a.monto) <= TOLERANCIA_IMPORTE,
+    importe: importeResumen !== null && Math.abs(importeResumen - a.monto) <= TOLERANCIA_IMPORTE,
   }
 }
 
@@ -181,12 +194,13 @@ export function conciliar(revision: RevisionTarjeta, compras: CompraTarjeta[]): 
       const cond = condicionesDe(s, a)
       const n = cantidad(cond)
       if (n < 2) continue
+      const importeResumen = importeResumenEn(s, a.moneda)
       candidatos.push({
         s,
         a,
         cond,
         n,
-        difImporte: s.monto !== null ? Math.abs(s.monto - a.monto) : Number.MAX_SAFE_INTEGER,
+        difImporte: importeResumen !== null ? Math.abs(importeResumen - a.monto) : Number.MAX_SAFE_INTEGER,
         difDias: Math.abs(diasEntre(parseFechaLocal(s.fecha), parseFechaLocal(a.fecha))),
       })
     }
@@ -218,6 +232,8 @@ export function conciliar(revision: RevisionTarjeta, compras: CompraTarjeta[]): 
   }
 
   const suma = (xs: number[]) => xs.reduce((acc, n) => acc + n, 0)
+  const enPesos = (xs: ItemApp[]) => xs.filter((i) => i.moneda === 'ARS')
+  const enDolares = (xs: ItemApp[]) => xs.filter((i) => i.moneda === 'USD')
   return {
     coincidencias,
     resumenARevisar,
@@ -225,9 +241,11 @@ export function conciliar(revision: RevisionTarjeta, compras: CompraTarjeta[]): 
     totales: {
       resumenPesos: suma(revision.consumos.map((c) => c.monto ?? 0)),
       resumenUsd: suma(revision.consumos.map((c) => c.usd ?? 0)),
-      appEsperadoPesos: suma(itemsApp.filter((i) => i.esperado).map((i) => i.monto)),
+      appEsperadoPesos: suma(enPesos(itemsApp.filter((i) => i.esperado)).map((i) => i.monto)),
       resumenARevisarPesos: suma(resumenARevisar.map((c) => c.monto ?? 0)),
-      appARevisarPesos: suma(appARevisar.map((i) => i.monto)),
+      resumenARevisarUsd: suma(resumenARevisar.map((c) => c.usd ?? 0)),
+      appARevisarPesos: suma(enPesos(appARevisar).map((i) => i.monto)),
+      appARevisarUsd: suma(enDolares(appARevisar).map((i) => i.monto)),
     },
   }
 }

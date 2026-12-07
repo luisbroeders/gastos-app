@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient'
 import { db } from './db'
-import type { Movimiento, Categoria, CompraTarjeta, TarjetaCierre, RevisionTarjeta } from './types'
+import type { Movimiento, Categoria, CompraTarjeta, TarjetaCierre, RevisionTarjeta, TarjetaAlias } from './types'
 import type { Table } from 'dexie'
 
 interface Sincronizable {
@@ -40,11 +40,18 @@ function setUltimaSync(householdId: string) {
 export const EVENTO_SYNC_ACTUALIZADA = EVENTO_SYNC
 
 /** Sube a Supabase los registros locales todavía no sincronizados de una tabla. */
-async function pushPendienteGenerico<T extends Sincronizable>(tabla: string, tablaLocal: Table<T, string>) {
+async function pushPendienteGenerico<T extends Sincronizable>(
+  tabla: string,
+  tablaLocal: Table<T, string>,
+  normalizar: (r: T) => T = (r) => r
+) {
   const pendientes = await tablaLocal.where('synced').equals(0).toArray()
   if (pendientes.length === 0) return { pushed: 0 }
 
-  const rows = pendientes.map(({ synced, ...rest }) => rest)
+  const rows = pendientes.map((r) => {
+    const { synced, ...rest } = normalizar(r)
+    return rest
+  })
   const { error } = await supabase.from(tabla).upsert(rows as any[], { onConflict: 'id' })
   if (error) return { pushed: 0, error: error.message }
 
@@ -107,6 +114,19 @@ export async function pullRemote(householdId: string) {
   return pullRemotoGenerico<Movimiento>('movimientos', db.movimientos, householdId)
 }
 
+/** Valores por defecto de los campos de compras_tarjeta que las compras viejas no tienen. */
+function completarCompra(c: CompraTarjeta): CompraTarjeta {
+  return {
+    ...c,
+    moneda: c.moneda ?? 'ARS',
+    origen: c.origen ?? 'manual',
+    cuotas_confirmadas: c.cuotas_confirmadas ?? true,
+    editado_manual: c.editado_manual ?? false,
+    tarjeta_last4: c.tarjeta_last4 ?? null,
+    posible_duplicado: c.posible_duplicado ?? false,
+  }
+}
+
 /** Push + pull de movimientos, categorías, compras con tarjeta y sus fechas de cierre. Falla en silencio si no hay conexión. */
 export async function runSync(householdId: string) {
   if (!navigator.onLine) return
@@ -115,7 +135,14 @@ export async function runSync(householdId: string) {
     await pullRemotoGenerico<Movimiento>('movimientos', db.movimientos, householdId)
     await pushPendienteGenerico<Categoria>('categorias', db.categorias)
     await pullRemotoGenerico<Categoria>('categorias', db.categorias, householdId)
-    await pushPendienteGenerico<CompraTarjeta>('compras_tarjeta', db.comprasTarjeta)
+    // Los alias van antes que las compras: al subir uno nuevo, un trigger de Supabase completa
+    // la tarjeta de las compras que llegaron por mail sin tarjeta, y así bajan en esta misma pasada.
+    await pushPendienteGenerico<TarjetaAlias>('tarjetas_alias', db.tarjetasAlias)
+    await pullRemotoGenerico<TarjetaAlias>('tarjetas_alias', db.tarjetasAlias, householdId)
+    // Las compras cargadas antes de existir algunos campos no los tienen: se suben
+    // siempre (si un lote mezcla filas con y sin un campo, Supabase completa con null
+    // las que no lo traen, y estas columnas no admiten null).
+    await pushPendienteGenerico<CompraTarjeta>('compras_tarjeta', db.comprasTarjeta, completarCompra)
     await pullRemotoGenerico<CompraTarjeta>('compras_tarjeta', db.comprasTarjeta, householdId)
     await pushPendienteGenerico<TarjetaCierre>('tarjetas_cierres', db.tarjetasCierres)
     await pullRemotoGenerico<TarjetaCierre>('tarjetas_cierres', db.tarjetasCierres, householdId)
@@ -171,9 +198,20 @@ export async function guardarCompraTarjeta(compra: CompraTarjeta, householdId: s
   runSync(householdId)
 }
 
-/** Edita una compra con tarjeta ya cargada: se guarda local y queda pendiente para el próximo sync. */
+/**
+ * Edita una compra con tarjeta ya cargada: se guarda local y queda pendiente para el próximo sync.
+ * Queda marcada como editada a mano (los avisos por mail ya no la modifican), con las
+ * cuotas confirmadas y sin la marca de posible duplicado: quien la editó ya la revisó.
+ */
 export async function editarCompraTarjeta(cambios: CompraTarjeta, householdId: string) {
-  await db.comprasTarjeta.put({ ...cambios, updated_at: new Date().toISOString(), synced: 0 })
+  await db.comprasTarjeta.put({
+    ...cambios,
+    editado_manual: true,
+    cuotas_confirmadas: true,
+    posible_duplicado: false,
+    updated_at: new Date().toISOString(),
+    synced: 0,
+  })
   runSync(householdId)
 }
 
@@ -257,6 +295,38 @@ export async function borrarRevisionTarjeta(id: string, householdId: string) {
   const actual = await db.revisionesTarjeta.get(id)
   if (!actual) return
   await db.revisionesTarjeta.put({ ...actual, deleted: 1, updated_at: new Date().toISOString(), synced: 0 })
+  runSync(householdId)
+}
+
+/**
+ * Asigna los últimos 4 dígitos de una tarjeta a una tarjeta de la app. Si esa
+ * terminación ya tuvo alias (aunque esté borrado) se reutiliza su id, para no
+ * chocar con el índice único de la base. Al sincronizar, un trigger de Supabase
+ * completa la tarjeta de las compras que habían llegado por mail sin tarjeta.
+ */
+export async function guardarAliasTarjeta(householdId: string, last4: string, tarjeta: string) {
+  const existente = await db.tarjetasAlias
+    .where('household_id')
+    .equals(householdId)
+    .and((a) => a.last4 === last4)
+    .first()
+  await db.tarjetasAlias.put({
+    id: existente?.id ?? crypto.randomUUID(),
+    household_id: householdId,
+    last4,
+    tarjeta,
+    updated_at: new Date().toISOString(),
+    deleted: 0,
+    synced: 0,
+  })
+  await runSync(householdId)
+}
+
+/** Borra (soft-delete) un alias de tarjeta. Las compras ya cargadas no se tocan. */
+export async function borrarAliasTarjeta(id: string, householdId: string) {
+  const actual = await db.tarjetasAlias.get(id)
+  if (!actual) return
+  await db.tarjetasAlias.put({ ...actual, deleted: 1, updated_at: new Date().toISOString(), synced: 0 })
   runSync(householdId)
 }
 

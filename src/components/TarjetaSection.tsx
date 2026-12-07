@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ComprasTarjeta } from './ComprasTarjeta'
 import { RevisionesTarjeta } from './RevisionesTarjeta'
+import { AvisosPorRevisar } from './AvisosPorRevisar'
 import type { Household } from '../types'
 
 interface Props {
@@ -9,9 +10,9 @@ interface Props {
   userName: string
 }
 
-type Vista = 'compras' | 'revisiones'
+type Vista = 'compras' | 'revisiones' | 'avisos'
 
-/** Pestaña "Tarjeta": las compras cargadas a mano y, aparte, la revisión de los resúmenes del banco. */
+/** Pestaña "Tarjeta": las compras, la revisión de los resúmenes del banco y los avisos por mail a revisar. */
 export function TarjetaSection({ household, userId, userName }: Props) {
   const [vista, setVista] = useState<Vista>('compras')
   return (
@@ -23,12 +24,13 @@ export function TarjetaSection({ household, userId, userName }: Props) {
         <button type="button" className={vista === 'revisiones' ? 'active' : ''} onClick={() => setVista('revisiones')}>
           Revisión de resúmenes
         </button>
+        <button type="button" className={vista === 'avisos' ? 'active' : ''} onClick={() => setVista('avisos')}>
+          Avisos
+        </button>
       </div>
-      {vista === 'compras' ? (
-        <ComprasTarjeta household={household} userId={userId} userName={userName} />
-      ) : (
-        <RevisionesTarjeta householdId={household.id} userId={userId} userName={userName} />
-      )}
+      {vista === 'compras' && <ComprasTarjeta household={household} userId={userId} userName={userName} />}
+      {vista === 'revisiones' && <RevisionesTarjeta householdId={household.id} userId={userId} userName={userName} />}
+      {vista === 'avisos' && <AvisosPorRevisar householdId={household.id} userId={userId} userName={userName} />}
     </div>
   )
 }

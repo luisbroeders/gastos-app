@@ -2,9 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState } from 'react'
 import { ArrowLeft, Check, Pencil, Trash2, CalendarCheck, AlertTriangle } from 'lucide-react'
 import { db } from '../db'
-import { conciliar, tituloRevision, type Coincidencia, type ItemApp } from '../conciliacion'
+import { conciliar, importeResumenEn, tituloRevision, type Coincidencia, type ItemApp } from '../conciliacion'
 import { borrarRevisionTarjeta, confirmarEnRevision, guardarTarjetaCierre } from '../sync'
-import { fechaCorta, pesos, dolares } from '../formato'
+import { fechaCorta, pesos, dolares, importe } from '../formato'
 import { EditCompraTarjetaModal } from './EditCompraTarjetaModal'
 import type { CompraTarjeta, ConsumoResumen } from '../types'
 
@@ -16,6 +16,13 @@ interface Props {
 
 function montoResumen(c: ConsumoResumen): string {
   return c.monto !== null ? pesos(c.monto) : c.usd !== null ? dolares(c.usd) : ''
+}
+
+/** "$ 1.000,00", "US$ 20,00" o "$ 1.000,00 + US$ 20,00", según lo que haya. */
+function pesosYDolares(enPesos: number, enDolares: number): string {
+  if (enDolares <= 0) return pesos(enPesos)
+  if (enPesos <= 0) return dolares(enDolares)
+  return `${pesos(enPesos)} + ${dolares(enDolares)}`
 }
 
 function etiquetaCuota(c: ConsumoResumen): string {
@@ -104,11 +111,17 @@ export function RevisionDetalle({ revisionId, householdId, onVolver }: Props) {
         {resultado.totales.resumenUsd > 0 && (
           <div><span>Consumos en dólares</span><strong>{dolares(resultado.totales.resumenUsd)}</strong></div>
         )}
-        {resultado.totales.resumenARevisarPesos > 0 && (
-          <div><span>Del resumen a revisar</span><strong>{pesos(resultado.totales.resumenARevisarPesos)}</strong></div>
+        {(resultado.totales.resumenARevisarPesos > 0 || resultado.totales.resumenARevisarUsd > 0) && (
+          <div>
+            <span>Del resumen a revisar</span>
+            <strong>{pesosYDolares(resultado.totales.resumenARevisarPesos, resultado.totales.resumenARevisarUsd)}</strong>
+          </div>
         )}
-        {resultado.totales.appARevisarPesos > 0 && (
-          <div><span>De la app a revisar</span><strong>{pesos(resultado.totales.appARevisarPesos)}</strong></div>
+        {(resultado.totales.appARevisarPesos > 0 || resultado.totales.appARevisarUsd > 0) && (
+          <div>
+            <span>De la app a revisar</span>
+            <strong>{pesosYDolares(resultado.totales.appARevisarPesos, resultado.totales.appARevisarUsd)}</strong>
+          </div>
         )}
       </div>
 
@@ -238,7 +251,7 @@ function ItemAppARevisar({ item, onConfirmar, onEditar }: { item: ItemApp; onCon
           {item.cuota ? ` · cuota ${item.cuota.n}/${item.cuota.total}` : ''}
         </span>
       </div>
-      <span className="rev-item-monto">{pesos(item.monto)}</span>
+      <span className="rev-item-monto">{importe(item.monto, item.moneda)}</span>
       <button type="button" className="delete-btn edit-btn" title="Editar compra" onClick={onEditar}>
         <Pencil size={14} />
       </button>
@@ -256,6 +269,8 @@ function FilaCoincidencia({
   onEditar: (compra: CompraTarjeta) => void
 }) {
   if (c.tipo === 'auto' && c.resumen && c.app && c.condiciones) {
+    // Importe del resumen en la moneda de la compra (null si el consumo está en la otra moneda).
+    const importeResumen = importeResumenEn(c.resumen, c.app.moneda)
     return (
       <div className="rev-item coincidencia">
         <Check size={16} className="rev-check-ok" />
@@ -266,13 +281,13 @@ function FilaCoincidencia({
           </span>
           <span className="rev-item-sub">
             Resumen {fechaCorta(c.resumen.fecha)} · App: {c.app.descripcion} {fechaCorta(c.app.fecha)}
-            {c.app.monto !== c.resumen.monto ? ` (${pesos(c.app.monto)})` : ''}
+            {c.app.monto !== importeResumen ? ` (${importe(c.app.monto, c.app.moneda)})` : ''}
           </span>
           <span className="rev-badges">
             <i className={c.condiciones.nombre ? 'si' : 'no'}>Nombre</i>
             <i className={c.condiciones.fecha ? 'si' : 'no'}>Fecha</i>
             <i className={c.condiciones.importe ? 'si' : 'no'}>
-              {c.resumen.monto === null ? 'Importe (USD, no se compara)' : 'Importe'}
+              {importeResumen === null ? 'Importe (otra moneda, no se compara)' : 'Importe'}
             </i>
           </span>
           {c.avisos.map((a, i) => (
@@ -298,7 +313,7 @@ function FilaCoincidencia({
           Confirmado a mano · {esResumen ? 'del resumen' : 'de la app'} · {fechaCorta(esResumen ? c.resumen!.fecha : c.app!.fecha)}
         </span>
       </div>
-      <span className="rev-item-monto">{esResumen ? montoResumen(c.resumen!) : pesos(c.app!.monto)}</span>
+      <span className="rev-item-monto">{esResumen ? montoResumen(c.resumen!) : importe(c.app!.monto, c.app!.moneda)}</span>
     </label>
   )
 }
