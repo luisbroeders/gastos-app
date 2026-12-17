@@ -19,6 +19,7 @@ export function MovementList({ household, categorias }: Props) {
   const [borrando, setBorrando] = useState<string | null>(null)
   const [editando, setEditando] = useState<Movimiento | null>(null)
   const [busqueda, setBusqueda] = useState('')
+  const [onlyUncategorized, setOnlyUncategorized] = useState(false)
 
   // useLiveQuery re-renderiza automáticamente cuando cambia IndexedDB
   // (ya sea por una carga local nueva o por datos que trajo el sync).
@@ -43,7 +44,9 @@ export function MovementList({ household, categorias }: Props) {
 
   // Agrupamos por mes solo para los totales de cada grupo (el saldo corriente
   // ahora se muestra arriba de todo, en el componente SaldoActual).
+  const uncategorizedCount = movimientos.filter((m) => m.por_categorizar).length
   const filtrados = movimientos.filter((m) =>
+    (!onlyUncategorized || m.por_categorizar) &&
     coincideBusqueda(busqueda, {
       textos: [m.categoria, m.detalle, m.forma_pago, m.tipo],
       monto: m.monto,
@@ -67,6 +70,15 @@ export function MovementList({ household, categorias }: Props) {
   return (
     <div className="movement-list">
       <BuscadorLista value={busqueda} onChange={setBusqueda} placeholder="Buscar por detalle, categoría, monto, fecha..." />
+      {(uncategorizedCount > 0 || onlyUncategorized) && (
+        <button
+          type="button"
+          className={`marca-aviso filtro-categorizar${onlyUncategorized ? ' activo' : ''}`}
+          onClick={() => setOnlyUncategorized((v) => !v)}
+        >
+          {onlyUncategorized ? 'Ver todos' : `Por categorizar (${uncategorizedCount})`}
+        </button>
+      )}
       {buscando && (
         <p className="buscador-resultados">
           {filtrados.length === 0 ? 'Sin resultados' : `${filtrados.length} resultado${filtrados.length === 1 ? '' : 's'}`}
@@ -90,6 +102,21 @@ export function MovementList({ household, categorias }: Props) {
                 <div className={`movement-icon ${m.tipo}`}>{m.categoria.trim().charAt(0).toUpperCase() || '?'}</div>
                 <div className="movement-main">
                   <span className={`badge ${m.tipo}`}>{m.categoria}</span>
+                  {(m.origen === 'billetera' || m.por_categorizar || m.posible_duplicado) && (
+                    <span className="movement-flags">
+                      {m.origen === 'billetera' && <span className="aviso-chip" title="Importado de un reporte de billetera">Importado</span>}
+                      {m.por_categorizar && (
+                        <button type="button" className="marca-aviso" title="Llegó sin categoría: tocá para elegirla" onClick={() => setEditando(m)}>
+                          Por categorizar
+                        </button>
+                      )}
+                      {m.posible_duplicado && (
+                        <button type="button" className="marca-aviso duplicado" title="Puede ser el mismo que otro movimiento cargado a mano: revisalo" onClick={() => setEditando(m)}>
+                          ¿Duplicado?
+                        </button>
+                      )}
+                    </span>
+                  )}
                   <span className="detalle">
                     {m.detalle}
                     {m.forma_pago && <span className="forma-pago"> · {m.forma_pago}</span>}

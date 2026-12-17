@@ -16,6 +16,86 @@ export interface Movimiento {
   // como clave de índice (Dexie los necesita para poder filtrar por estos campos).
   deleted: 0 | 1
   synced: 0 | 1 // solo local: indica si ya se subió a Supabase
+  // --- Wallet report imports (missing in older movements: see completeMovement in sync.ts) ---
+  origen?: MovementOrigin // 'billetera' = created by a wallet report import
+  por_categorizar?: boolean // imported without a category: badge + batch categorization
+  editado_manual?: boolean // edited by a user: imports never touch it again
+  posible_duplicado?: boolean // several manual movements could be this same one
+}
+
+export type MovementOrigin = 'manual' | 'billetera'
+
+/** A person whose transfers count as own-account transfers (not loaded). Synced. */
+export interface OwnHolder {
+  id: string
+  household_id: string
+  nombre: string
+  updated_at: string
+  deleted: 0 | 1
+  synced: 0 | 1 // local only
+}
+
+/** Counterparty -> category, used when importing wallet operations. Synced. */
+export interface CounterpartyRule {
+  id: string
+  household_id: string
+  clave: string // normalized name (counterpartyKey)
+  contraparte: string
+  categoria: string
+  origen: 'manual' | 'aprendida'
+  updated_at: string
+  deleted: 0 | 1
+  synced: 0 | 1 // local only
+}
+
+// --- Wallet imports: read online from Supabase (not stored in Dexie) ---
+
+export type WalletDecision = 'cargada' | 'vinculada' | 'propia' | 'ignorada' | 'revisar'
+
+export interface WalletAccountRow {
+  id: string
+  billetera: string
+  cuenta_ultimos4: string
+  moneda: 'ARS' | 'USD'
+  carga_automatica: boolean
+  ultimo_reporte_at: string | null
+  ultimo_periodo: string | null
+}
+
+export interface WalletImportRow {
+  id: string
+  billetera: string | null
+  origen: 'email' | 'manual'
+  asunto: string | null
+  nombre_archivo: string | null
+  recibido_at: string | null
+  periodo: string | null
+  estado: 'en_prueba' | 'aplicada' | 'descartada' | 'error'
+  error: string | null
+  resumen: {
+    cuentas?: Array<{ moneda: string; cuenta: string; inicial: number; ingresos: number; egresos: number; final: number; operaciones: number }>
+    decisiones?: Partial<Record<WalletDecision, number>>
+    ya_procesadas?: number
+  } | null
+  created_at: string
+}
+
+export interface WalletOperationRow {
+  id: string
+  importacion_id: string
+  cuenta_ultimos4: string
+  moneda: 'ARS' | 'USD'
+  nro_operacion: string
+  fecha: string
+  descripcion: string
+  contraparte: string | null
+  tipo_operacion: 'yield' | 'qr_payment' | 'transfer_out' | 'transfer_in' | 'other'
+  sentido: 'in' | 'out'
+  monto: number
+  decision: WalletDecision
+  estado: 'pendiente' | 'aplicada'
+  movimiento_id: string | null
+  motivo: string | null
 }
 
 export interface Household {

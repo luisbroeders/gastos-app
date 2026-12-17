@@ -7,6 +7,7 @@ App para registrar gastos e ingresos familiares desde el celular, con:
 - **Multi-usuario**: vos e Inés ven y cargan los mismos movimientos
 - **Tarjetas de crédito**: compras en cuotas, acumulado por ciclo y revisión del resumen del banco (PDF)
 - **Carga automática desde Gmail**: los mails de aviso de consumo (BBVA y Prisma/Payway) crean las compras solos
+- **Billeteras digitales**: los reportes PDF de Naranja X que te mandás por mail se cargan como movimientos, sin duplicar lo que ya cargaste a mano
 
 Costo: **$0**, usando los planes free de Supabase y Vercel (alcanzan de sobra para uso familiar).
 
@@ -162,6 +163,15 @@ resumen.
     del último aviso procesado. Necesita conexión.
 
 ### Dashboard
+- **Billeteras digitales**: reportes PDF de Naranja X recibidos por mail (o subidos a mano). Cada
+  cuenta arranca **en prueba**: los reportes esperan tu confirmación hasta que activás la carga
+  automática. Las transferencias entre **titulares propios** no se cargan, lo que ya cargaste a
+  mano se vincula en vez de duplicarse, y los rendimientos se suman en un ingreso por mes. El PDF
+  no se guarda. Guía: [docs/billeteras.md](docs/billeteras.md).
+- **Por categorizar**: los movimientos importados sin categoría, para categorizarlos en lote (y
+  opcionalmente recordar la categoría de cada contraparte).
+- **Titulares propios** y **Reglas por contraparte**: ABM de quiénes son cuentas propias y de qué
+  categoría recibe cada contraparte.
 - **Tarjetas de los avisos por mail**: qué tarjeta corresponde a cada terminación (últimos 4
   dígitos). Al cargar una, se completan las compras que llegaron sin tarjeta.
 - **Categorías (ABM)**: alta, renombrado y baja de categorías, compartidas entre los usuarios del
@@ -169,12 +179,15 @@ resumen.
   ninguna categoría sincronizada, se usa la lista por defecto de `src/categories.ts`.
 
 ### Configuración fija en el código
-En `src/categories.ts` están las **formas de pago**, las **tarjetas**, las **categorías por defecto**
-y las **palabras clave** que se usan para sugerir la categoría.
+En `src/categories.ts` están las **formas de pago**, las **tarjetas** y las **categorías por defecto**.
+Las **palabras clave** que se usan para sugerir la categoría están en
+`supabase/functions/_shared/categoryKeywords.ts` (las comparte la Edge Function).
 
 ## Pendiente (ideas para más adelante)
 - Pagos fijos recurrentes / próximos vencimientos
 - Seguimiento de ahorros por cuenta/billetera
+- Reportes de Mercado Pago (el registro de adaptadores de billeteras ya está preparado) y
+  movimientos en dólares de las billeteras
 - Gráficos por categoría
 - Lectura de resúmenes de otros bancos además de BBVA y Banco Nación
 - Administrar formas de pago y tarjetas desde la app
@@ -186,7 +199,7 @@ y las **palabras clave** que se usan para sugerir la categoría.
 ## Tests
 
 ```bash
-npm test             # Vitest: parser y unificación de los avisos por mail (fixtures en fixtures/avisos/)
+npm test             # Vitest: avisos por mail y reportes de billeteras (fixtures en fixtures/avisos/ y fixtures/billeteras/)
 npm run test:tipos   # chequeo de tipos del código compartido con la Edge Function
 ```
 
@@ -210,6 +223,7 @@ gastos-app/
     resumenTarjeta.ts        # lectura del PDF (pdf.js) y parsers de BBVA y Banco Nación
     conciliacion.ts          # cruce entre el resumen y las compras cargadas
     avisos.ts                # lectura online de los avisos por mail (notificaciones_tarjeta)
+    billeteras.ts            # importaciones de billeteras: lectura online y acciones (Edge Function)
     styles.css
     components/
       Login.tsx
@@ -230,18 +244,25 @@ gastos-app/
       CategoriasAdmin.tsx        # ABM de categorías (pestaña Dashboard)
       AliasTarjetasAdmin.tsx     # últimos 4 dígitos -> tarjeta (pestaña Dashboard)
       AvisosPorRevisar.tsx       # avisos por mail a revisar (pestaña Tarjeta -> Avisos)
+      WalletImports.tsx          # billeteras: cuentas, reportes, operaciones, subir PDF (Dashboard)
+      BatchCategorize.tsx        # movimientos importados por categorizar (Dashboard)
+      OwnHoldersAdmin.tsx        # ABM de titulares propios (Dashboard)
+      CounterpartyRulesAdmin.tsx # ABM de reglas por contraparte (Dashboard)
   supabase/
     schema.sql                   # esquema completo + RLS (instalación nueva)
     migracion_*.sql              # migraciones para instalaciones existentes
     reemplazar_con_julio_2026.sql  # script puntual de carga de datos
     config.toml                  # config mínima de la CLI (verify_jwt = false de la función)
     functions/
-      ingest-tarjeta-email/      # Edge Function que recibe los avisos de Gmail
+      ingest-tarjeta-email/      # Edge Function: avisos de Gmail, PDFs de billeteras (wallet.ts) y acciones de la app
       _shared/                   # parser y unificación de avisos (TypeScript puro, testeado)
+        billeteras/              # adaptadores de billeteras (Naranja X), validaciones y decisiones
   gmail-script/Code.gs           # script de Google Apps Script (se copia a script.google.com)
   docs/avisos-gmail.md           # guía de instalación de la carga automática
-  tests/avisos/                  # tests de Vitest
+  docs/billeteras.md             # guía de la carga de reportes de billeteras
+  tests/avisos/, tests/billeteras/  # tests de Vitest
   fixtures/avisos/               # mails de ejemplo saneados (fixtures/raw/ está en .gitignore)
+  fixtures/billeteras/           # texto saneado de reportes de billeteras
   public/icons/                  # íconos de la PWA
 ```
 

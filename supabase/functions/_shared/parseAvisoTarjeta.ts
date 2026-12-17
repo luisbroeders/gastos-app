@@ -252,7 +252,14 @@ export function parseAvisoTarjeta(mail: MailEntrante): AvisoParseado | null {
   const fuente = fuenteDeRemitente(mail.from)
   if (!fuente) return null
   const texto = htmlATexto(mail.html)
-  return fuente === 'bbva' ? parsearBBVA(mail, texto) : parsearPrisma(mail, texto, mail.html)
+  const aviso = fuente === 'bbva' ? parsearBBVA(mail, texto) : parsearPrisma(mail, texto, mail.html)
+  // A zero amount is not a purchase (card check, toll pre-authorization): keep the
+  // notice for the record, but never create a purchase from it.
+  if (aviso.resultado === 'ok' && aviso.monto === 0) {
+    aviso.resultado = 'ignorada'
+    aviso.motivo = 'Aviso con importe 0 (validación de la tarjeta o preautorización): no es una compra.'
+  }
+  return aviso
 }
 
 /** Comercio normalizado para comparar: mayúsculas y solo letras/números ("MERPAGO*MERCADOLIB" -> "MERPAGOMERCADOLIB"). */

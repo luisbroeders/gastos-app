@@ -1,0 +1,105 @@
+p1 Luis Manuel Broeders
+p1 20000000001
+p1 Localidad, Cód. Postal X0000XXX
+p1 Condición de IVA: Consumidor Final
+p1 Los movimientos listados en este archivo son del mes en curso. No representan el
+p1 resumen de cuenta cerrado.
+p1 Datos cuenta en pesos
+p1 Tipo de cuenta | CBU de cuenta
+p1 Caja de ahorro | 0000000000000000000000
+p1 Número de cuenta | Moneda
+p1 0000002017 | Pesos
+p1 Movimientos del mes de tu cuenta
+p1 Nº de | Dinero a la
+p1 Fecha | Descripción | Ingreso | Egreso
+p1 operación | fecha
+p1 Dinero inicial | $ 1.503.321,20
+p1 01/DIC | 90000000001 | Rendimiento diario | $ 547,95 | $ 1.503.869,15
+p1 01/DIC | 90000000002 | Transferencia recibida | $ 6.354.000,00 | $ 7.857.869,15
+p1 BROEDERS/LUIS MANUEL
+p1 01/DIC | 90000000003 | Pago con QR | $ 25.200,00 | $ 7.832.669,15
+p1 02/DIC | 90000000004 | Rendimiento diario | $ 547,95 | $ 7.833.217,10
+p1 02/DIC | 90000000005 | Transferencia enviada | $ 300.000,00 | $ 7.533.217,10
+p1 BROEDERS LUIS MANUEL
+p2 02/DIC | 90000000006 | Transferencia enviada | $ 315.000,00 | $ 7.218.217,10
+p2 BROEDERS LUIS MANUE
+p2 02/DIC | 90000000007 | Pago con QR | $ 26.270,35 | $ 7.191.946,75
+p2 02/DIC | 90000000008 | Transferencia enviada LUIS | $ 100.000,00 | $ 7.091.946,75
+p2 MANUEL BROEDERS
+p2 03/DIC | 90000000009 | Rendimiento diario | $ 547,95 | $ 7.092.494,70
+p2 03/DIC | 90000000010 | Transferencia enviada Maria | $ 100.000,00 | $ 6.992.494,70
+p2 Eugenia Altamira
+p2 04/DIC | 90000000011 | Transferencia enviada | $ 17.500,00 | $ 6.974.994,70
+p2 LEONARDO SEBASTIAN
+p2 GONZALEZ
+p2 04/DIC | 90000000012 | Rendimiento diario | $ 547,95 | $ 6.975.542,65
+p2 04/DIC | 90000000013 | Transferencia enviada | $ 10.000,00 | $ 6.965.542,65
+p2 LEONARDO SEBASTIAN
+p2 GONZALEZ
+p2 05/DIC | 90000000014 | Rendimiento diario | $ 547,95 | $ 6.966.090,60
+p2 05/DIC | 90000000015 | Pago con QR | $ 35.000,00 | $ 6.931.090,60
+p2 05/DIC | 90000000016 | Transferencia enviada | $ 40.000,00 | $ 6.891.090,60
+p2 INVERSORA LA BOCA SRL
+p2 06/DIC | 90000000017 | Rendimiento diario | $ 547,95 | $ 6.891.638,55
+p2 07/DIC | 90000000018 | Rendimiento diario | $ 547,95 | $ 6.892.186,50
+p2 07/DIC | 90000000019 | Transferencia enviada Marcelo | $ 5.100,00 | $ 6.887.086,50
+p2 Nicolas Radin
+p2 07/DIC | 90000000020 | Transferencia enviada Ines | $ 50.000,00 | $ 6.837.086,50
+p2 Mabel Arias
+p2 07/DIC | 90000000021 | Transferencia enviada LUIS | $ 40.000,00 | $ 6.797.086,50
+p2 MANUEL BROEDERS
+p2 07/DIC | 90000000022 | Transferencia enviada LUIS | $ 212.000,00 | $ 6.585.086,50
+p2 MANUEL BROEDERS
+p2 07/DIC | 90000000023 | Transferencia enviada | $ 4.270.000,00 | $ 2.315.086,50
+p2 BROEDERS LUIS MANUE
+p2 07/DIC | 90000000024 | Transferencia enviada | $ 486.000,00 | $ 1.829.086,50
+p2 VALENZUELA LAUTARO
+p3 EMANUEL
+p3 08/DIC | 90000000025 | Rendimiento diario | $ 547,95 | $ 1.829.634,45
+p3 09/DIC | 90000000026 | Rendimiento diario | $ 547,95 | $ 1.830.182,40
+p3 09/DIC | 90000000027 | Transferencia enviada Luis | $ 200.000,00 | $ 1.630.182,40
+p3 Manuel Broeders
+p3 10/DIC | 90000000028 | Rendimiento diario | $ 547,95 | $ 1.630.730,35
+p3 11/DIC | 90000000029 | Rendimiento diario | $ 547,95 | $ 1.631.278,30
+p3 12/DIC | 90000000030 | Rendimiento diario | $ 547,95 | $ 1.631.826,25
+p3 12/DIC | 90000000031 | Transferencia enviada Luis | $ 200.000,00 | $ 1.431.826,25
+p3 Manuel Broeders
+p3 13/DIC | 90000000032 | Rendimiento diario | $ 547,95 | $ 1.432.374,20
+p3 13/DIC | 90000000033 | Transferencia enviada Luis | $ 300.000,00 | $ 1.132.374,20
+p3 Manuel Broeders
+p3 14/DIC | 90000000034 | Rendimiento diario | $ 547,95 | $ 1.132.922,15
+p3 14/DIC | 90000000035 | Transferencia enviada Walter | $ 15.000,00 | $ 1.117.922,15
+p3 David Rosales
+p3 14/DIC | 90000000036 | Transferencia enviada Luis | $ 200.000,00 | $ 917.922,15
+p3 Manuel Broeders
+p3 15/DIC | 90000000037 | Rendimiento diario | $ 502,97 | $ 918.425,12
+p3 15/DIC | 90000000038 | Transferencia recibida | $ 27.225,00 | $ 945.650,12
+p3 CARABELLI/ ALEJANDR
+p3 Dinero final | $ 6.389.399,27 | -$ 6.947.070,35 | $ 945.650,12
+p4 Datos cuenta en dólares
+p4 Tipo de cuenta | CBU de cuenta
+p4 Caja de ahorro | 0000000000000000000000
+p4 Número de cuenta | Moneda
+p4 0000008622 | Dólares
+p4 Movimientos del mes de tu cuenta
+p4 Nº de | Dinero a la
+p4 Fecha | Descripción | Ingreso | Egreso
+p4 operación | fecha
+p4 Dinero inicial | USD 0,00
+p4 Dinero final | USD 0,00 | -USD 0,00 | USD 0,00
+p4 Este resumen de cuenta es expedido por Naranja Digital Compañía financiera S.A.U, CUIT 30-71663964-5, Responsable Inscripto,
+p4 con domicilio en calle Perón 430, piso 19, CABA.
+p4 "Depósito Sin Garantía"*
+p4 *Los contemplados en el párrafo siguiente, excepto los que: Superen el límite de monto de remuneración vigente en la cuenta, no se
+p4 encuentre activa la tasa remunera o que estándolo sea inferior a la de referencia vigente informada por el BCRA.
+p4 Los depósitos en pesos y en moneda extranjera cuentan con la garantía de hasta $50.000.000. En las operaciones a nombre de dos o
+p4 más personas, la garantía se prorrateará entre sus titulares. En ningún caso, el total de la garantía por persona y por depósito podrá
+p4 exceder de $50.000.000, cualquiera sea el número de cuentas y/o depósitos. Ley 24.485, Decreto 540/95 y modificatorios y Com. A
+p4 2337 y sus modificatorias y complementarias. Se encuentran excluidos los captados a tasas superiores a la de referencia conforme a
+p4 los límites establecidos por el BCRA, los adquiridos por endoso y los efectuados por personas vinculadas a la entidad financiera.
+p4 Usted puede solicitar la "Caja de ahorros" en pesos con las prestaciones previstas en el punto 1.8. de las normas sobre "Depósitos de
+p4 ahorro, cuenta sueldo y especiales", las cuales serán gratuitas. (Entidades financieras)
+p4 Usted puede consultar el "Régimen de Transparencia" elaborado por el Banco Central sobre la base de la información proporcionada
+p4 por los sujetos obligados a fin de comparar los costos y características de los productos y servicios financieros ingresando a Régimen
+p4 de Transparencia
+p4 Si la persona Titular de la cuenta es consumidor final, el monto de IVA discriminado, no puede computarse como Crédito Fiscal.

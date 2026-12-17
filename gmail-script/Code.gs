@@ -11,6 +11,9 @@
  *   INGEST_SECRET  el mismo valor que el secret INGEST_SECRET de Supabase
  *   BACKFILL_DAYS  (opcional) días hacia atrás en la primera corrida. Por defecto 7.
  *   DRY_RUN        (opcional) "1" = la función solo informa qué haría, sin escribir.
+ *   WALLET_SENDERS (optional) comma-separated mailboxes allowed to send wallet PDF
+ *                  reports (e.g. your own and your partner's). Empty = wallet PDFs off.
+ *                  See docs/billeteras.md.
  *
  * No marca los mails con etiquetas: Gmail agrupa en un mismo hilo los avisos con
  * igual asunto, y una etiqueta a nivel hilo ocultaría los mails nuevos. En su
@@ -28,6 +31,9 @@ var SOLAPE_SEGUNDOS = 60 * 60
 var MAX_IDS_RECORDADOS = 200
 var PROP_ULTIMO_OK = 'ULTIMO_OK_EPOCH'
 var PROP_IDS = 'IDS_ENVIADOS'
+// Wallet PDF reports: one attachment per request (PDFs travel as base64).
+var PROP_WALLET_IDS = 'WALLET_IDS_SENT'
+var MAX_PDF_BYTES = 5 * 1024 * 1024
 
 /** Corrida principal (la ejecuta el trigger cada 5 minutos). */
 function procesarAvisos() {
@@ -85,6 +91,10 @@ function leerConfig_() {
     secreto: secreto,
     backfillDias: isNaN(dias) || dias < 0 ? 7 : dias,
     dryRun: props.getProperty('DRY_RUN') === '1',
+    walletSenders: (props.getProperty('WALLET_SENDERS') || '')
+      .split(',')
+      .map(function (s) { return s.trim().toLowerCase() })
+      .filter(function (s) { return s.indexOf('@') > 0 }),
   }
 }
 
@@ -112,9 +122,14 @@ function correr_(dryRun) {
     lote.forEach(function (m) { recordados.push(m.message_id) })
   }
 
+  if (!dryRun) {
+    if (recordados.length > MAX_IDS_RECORDADOS) recordados = recordados.slice(-MAX_IDS_RECORDADOS)
+    cfg.props.setProperty(PROP_IDS, JSON.stringify(recordados))
+  }
+
+  sendWalletPdfs_(cfg, desde, dryRun)
+
   if (dryRun) return // en dry run no se avanza la marca: la corrida real va a mirar la misma ventana
-  if (recordados.length > MAX_IDS_RECORDADOS) recordados = recordados.slice(-MAX_IDS_RECORDADOS)
-  cfg.props.setProperty(PROP_IDS, JSON.stringify(recordados))
   cfg.props.setProperty(PROP_ULTIMO_OK, String(inicio))
 }
 
@@ -168,4 +183,90 @@ function enviar_(cfg, lote, dryRun) {
     throw new Error('La Edge Function respondió ' + codigo + ': ' + texto.slice(0, 1000))
   }
   return JSON.parse(texto)
+}
+
+// ---------------------------------------------------------------------------
+// Wallet PDF reports (Naranja X, ...). Hard filter here: the sender is in
+// WALLET_SENDERS and the mail has a PDF attachment. Which wallet it is (if any)
+// is decided by the Edge Function from the PDF content, never by the subject.
+// ---------------------------------------------------------------------------
+
+/** Sends the PDF attachments received since `since` (epoch seconds) from the allowed senders. */
+function sendWalletPdfs_(cfg, since, dryRun) {
+  if (cfg.walletSenders.length === 0) return
+  var remembered = JSON.parse(cfg.props.getProperty(PROP_WALLET_IDS) || '[]')
+  var alreadySent = {}
+  remembered.forEach(function (k) { alreadySent[k] = true })
+
+  var attachments = findWalletPdfs_(cfg.walletSenders, since).filter(function (a) {
+    return dryRun || !alreadySent[a.message_id + '#' + a.adjunto_indice]
+  })
+  Logger.log('Wallet PDFs to send' + (dryRun ? ' (DRY RUN)' : '') + ': ' + attachments.length + '.')
+
+  attachments.forEach(function (a) {
+    var answer = sendBatch_(cfg, { adjuntos: [a] }, dryRun)
+    // Only the outcome is logged (state, wallet, period, counts), never the PDF content.
+    Logger.log(JSON.stringify(answer.resultados))
+    if (!dryRun) {
+      remembered.push(a.message_id + '#' + a.adjunto_indice)
+      if (remembered.length > MAX_IDS_RECORDADOS) remembered = remembered.slice(-MAX_IDS_RECORDADOS)
+      cfg.props.setProperty(PROP_WALLET_IDS, JSON.stringify(remembered))
+    }
+  })
+}
+
+/** PDF attachments from the allowed senders received since `since`, oldest first. */
+function findWalletPdfs_(senders, since) {
+  var query = '{' + senders.map(function (s) { return 'from:' + s }).join(' ') + '} has:attachment filename:pdf after:' + since
+  var out = []
+  var seen = {}
+  var page = 50
+  for (var start = 0; ; start += page) {
+    var threads = GmailApp.search(query, start, page)
+    threads.forEach(function (thread) {
+      thread.getMessages().forEach(function (msg) {
+        var date = msg.getDate()
+        if (date.getTime() / 1000 < since) return
+        var id = msg.getId()
+        if (seen[id]) return
+        seen[id] = true
+        var from = msg.getFrom()
+        var address = (from.match(/<([^>]+)>/) || [null, from])[1].trim().toLowerCase()
+        if (senders.indexOf(address) < 0) return
+        msg.getAttachments({ includeInlineImages: false }).forEach(function (att, index) {
+          var name = att.getName() || ''
+          var isPdf = att.getContentType() === 'application/pdf' || /\.pdf$/i.test(name)
+          if (!isPdf || att.getSize() > MAX_PDF_BYTES) return
+          out.push({
+            message_id: id,
+            adjunto_indice: index,
+            from: from,
+            subject: msg.getSubject(),
+            date_iso: date.toISOString(),
+            nombre_archivo: name,
+            pdf_base64: Utilities.base64Encode(att.getBytes()),
+          })
+        })
+      })
+    })
+    if (threads.length < page) break
+  }
+  out.sort(function (a, b) { return a.date_iso < b.date_iso ? -1 : a.date_iso > b.date_iso ? 1 : 0 })
+  return out
+}
+
+/** Posts a JSON body to the Edge Function; throws on non-2xx so the run is retried. */
+function sendBatch_(cfg, body, dryRun) {
+  var url = cfg.url + (dryRun ? (cfg.url.indexOf('?') >= 0 ? '&' : '?') + 'dry_run=1' : '')
+  var resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { 'x-ingest-secret': cfg.secreto },
+    payload: JSON.stringify(body),
+    muteHttpExceptions: true,
+  })
+  var code = resp.getResponseCode()
+  var text = resp.getContentText()
+  if (code < 200 || code >= 300) throw new Error('Edge Function answered ' + code + ': ' + text.slice(0, 500))
+  return JSON.parse(text)
 }

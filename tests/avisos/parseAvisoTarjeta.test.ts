@@ -106,6 +106,12 @@ describe('formato BBVA', () => {
     })
   })
 
+  it('importe 0 (peaje, validación de tarjeta): se registra como ignorado, no es una compra', () => {
+    const a = parseAvisoTarjeta({ ...MAIL.bbva1, html: MAIL.bbva1.html.replace('ARS 59.000,00', 'ARS 0,00') })!
+    expect(a).toMatchObject({ resultado: 'ignorada', monto: 0, tarjeta_last4: '7942', fecha: '2026-12-06' })
+    expect(a.motivo).toMatch(/importe 0/)
+  })
+
   it('importe en dólares (prefijo USD)', () => {
     const a = parseAvisoTarjeta({ ...MAIL.bbva1, html: MAIL.bbva1.html.replace('ARS 59.000,00', 'USD 20,00') })!
     expect(a).toMatchObject({ resultado: 'ok', moneda: 'USD', monto: 20 })
@@ -145,6 +151,12 @@ describe('formato Prisma', () => {
       cuotas: 1,
     })
     expect(a.comercio_raw!.startsWith('GOOGLE *YouTube')).toBe(true)
+  })
+
+  it('importe 0: se registra como ignorado, no es una compra', () => {
+    const a = parseAvisoTarjeta({ ...MAIL.prisma2, html: MAIL.prisma2.html.replace('59.000,00', '0,00') })!
+    expect(a).toMatchObject({ resultado: 'ignorada', monto: 0, tarjeta_last4: '7942' })
+    expect(a.motivo).toMatch(/importe 0/)
   })
 
   it.each(['US$', 'USD'])('acepta %s como dólares', (simbolo) => {

@@ -15,6 +15,14 @@
 // SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY los provee Supabase automáticamente.
 //
 // Se despliega con --no-verify-jwt: la autenticación es el secreto compartido.
+//
+// Wallet PDF reports (see wallet.ts and docs/billeteras.md):
+//   header  x-ingest-secret: <INGEST_SECRET>
+//   body    { "adjuntos": [ { message_id, adjunto_indice, from, subject, date_iso, nombre_archivo, pdf_base64 } ] }
+// Actions from the app (user JWT in Authorization; the user must belong to INGEST_HOUSEHOLD_ID):
+//   body    { "action": "confirmar" | "descartar", "import_id": "..." }
+//           { "action": "cargar_igual", "operacion_id": "..." }
+//           { "action": "subir_pdf", "nombre_archivo": "...", "pdf_base64": "..." }
 // ---------------------------------------------------------------------------
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -30,6 +38,7 @@ import {
   type Resultado,
   type StoreAvisos,
 } from '../_shared/unificarAviso.ts'
+import { confirmImport, discardImport, forceLoad, ingestPdf, UserError, type IncomingPdf } from './wallet.ts'
 
 /** 'YYYY-MM-DD' corrida `dias` días. */
 function sumarDias(fecha: string, dias: number): string {
@@ -37,9 +46,11 @@ function sumarDias(fecha: string, dias: number): string {
   return new Date(Date.UTC(y, m - 1, d + dias)).toISOString().slice(0, 10)
 }
 
-const MAX_BODY_BYTES = 3 * 1024 * 1024
+const MAX_BODY_BYTES = 12 * 1024 * 1024 // a few PDFs in base64
 const MAX_HTML_CHARS = 512 * 1024
 const MAX_LOTE = 25
+const MAX_PDF_BYTES = 5 * 1024 * 1024
+const MAX_PDFS = 5
 
 // ---------- Store respaldado por Supabase (service role) ----------
 
@@ -174,11 +185,95 @@ class StoreSimulado implements StoreAvisos {
 
 // ---------- HTTP ----------
 
+// The app calls the wallet actions from the browser, so responses carry CORS headers.
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type',
+  'access-control-allow-methods': 'POST, OPTIONS',
+}
+
 function respuesta(status: number, cuerpo: unknown): Response {
   return new Response(JSON.stringify(cuerpo, null, 2), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
+    headers: { ...CORS, 'content-type': 'application/json; charset=utf-8' },
   })
+}
+
+/** Decodes base64 into bytes, or null if it is not valid or too large. */
+function decodePdf(b64: unknown): Uint8Array | null {
+  if (typeof b64 !== 'string' || b64.length > (MAX_PDF_BYTES * 4) / 3 + 4) return null
+  try {
+    const bin = atob(b64.replace(/\s+/g, ''))
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    // Every PDF starts with "%PDF-".
+    return bin.startsWith('%PDF-') ? bytes : null
+  } catch {
+    return null
+  }
+}
+
+function validarAdjunto(a: unknown): IncomingPdf | string {
+  if (!a || typeof a !== 'object') return 'adjunto inválido'
+  const o = a as Record<string, unknown>
+  if (typeof o.message_id !== 'string') return 'falta el campo "message_id"'
+  if (typeof o.date_iso !== 'string' || !Number.isFinite(Date.parse(o.date_iso))) return 'date_iso inválido'
+  const pdf = decodePdf(o.pdf_base64)
+  if (!pdf) return 'pdf_base64 no es un PDF válido o es demasiado grande'
+  return {
+    origin: 'email',
+    messageId: o.message_id,
+    attachmentIndex: typeof o.adjunto_indice === 'number' ? o.adjunto_indice : 0,
+    subject: typeof o.subject === 'string' ? o.subject : null,
+    fileName: typeof o.nombre_archivo === 'string' ? o.nombre_archivo : null,
+    receivedAt: new Date(o.date_iso).toISOString(),
+    pdf,
+  }
+}
+
+/** Household of the user behind a JWT, or null if the token is not a valid user session. */
+async function householdOfUser(db: SupabaseClient, authorization: string | null): Promise<string | null> {
+  const token = (authorization ?? '').replace(/^Bearer\s+/i, '').trim()
+  if (!token) return null
+  const { data, error } = await db.auth.getUser(token)
+  if (error || !data?.user) return null
+  const { data: profile } = await db.from('profiles').select('household_id').eq('id', data.user.id).maybeSingle()
+  return (profile?.household_id as string | undefined) ?? null
+}
+
+/** Actions the app runs on wallet imports. */
+async function walletAction(db: SupabaseClient, householdId: string, body: Record<string, unknown>): Promise<Response> {
+  const id = (k: string) => (typeof body[k] === 'string' && /^[0-9a-f-]{36}$/i.test(body[k] as string) ? (body[k] as string) : null)
+  try {
+    switch (body.action) {
+      case 'confirmar': {
+        const importId = id('import_id')
+        return importId ? respuesta(200, await confirmImport(db, householdId, importId)) : respuesta(400, { error: 'Falta import_id.' })
+      }
+      case 'descartar': {
+        const importId = id('import_id')
+        return importId ? respuesta(200, await discardImport(db, householdId, importId)) : respuesta(400, { error: 'Falta import_id.' })
+      }
+      case 'cargar_igual': {
+        const opId = id('operacion_id')
+        return opId ? respuesta(200, await forceLoad(db, householdId, opId)) : respuesta(400, { error: 'Falta operacion_id.' })
+      }
+      case 'subir_pdf': {
+        const pdf = decodePdf(body.pdf_base64)
+        if (!pdf) return respuesta(400, { error: 'El archivo no es un PDF válido o es demasiado grande.' })
+        const nombre = typeof body.nombre_archivo === 'string' ? body.nombre_archivo : null
+        const r = await ingestPdf(db, householdId, { origin: 'manual', messageId: null, attachmentIndex: null, subject: null, fileName: nombre, receivedAt: new Date().toISOString(), pdf }, false)
+        return respuesta(200, r)
+      }
+      default:
+        return respuesta(400, { error: 'Acción desconocida.' })
+    }
+  } catch (e) {
+    if (e instanceof UserError) return respuesta(400, { error: e.message })
+    // Only the action name is logged: never data from the PDF.
+    console.error('ingest-tarjeta-email wallet action failed', String(body.action), e instanceof Error ? e.message : String(e))
+    return respuesta(500, { error: 'No se pudo completar la acción.' })
+  }
 }
 
 /** Comparación en tiempo constante (no revela por timing cuántos caracteres coinciden). */
@@ -224,12 +319,24 @@ function resumir(r: Resultado) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return respuesta(405, { error: 'Usá POST.' })
 
   const secreto = Deno.env.get('INGEST_SECRET')
   const householdId = Deno.env.get('INGEST_HOUSEHOLD_ID')
   if (!secreto || !householdId) return respuesta(500, { error: 'Faltan los secrets INGEST_SECRET o INGEST_HOUSEHOLD_ID.' })
-  if (!secretosIguales(req.headers.get('x-ingest-secret') ?? '', secreto)) return respuesta(401, { error: 'No autorizado.' })
+
+  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+
+  // Two ways in: the Gmail script (shared secret) or a user of the household (app actions).
+  const conSecreto = req.headers.has('x-ingest-secret')
+  if (conSecreto) {
+    if (!secretosIguales(req.headers.get('x-ingest-secret') ?? '', secreto)) return respuesta(401, { error: 'No autorizado.' })
+  } else if ((await householdOfUser(db, req.headers.get('authorization'))) !== householdId) {
+    return respuesta(401, { error: 'No autorizado.' })
+  }
 
   const largo = Number(req.headers.get('content-length') ?? '0')
   if (largo > MAX_BODY_BYTES) return respuesta(413, { error: 'Cuerpo demasiado grande.' })
@@ -242,6 +349,38 @@ Deno.serve(async (req) => {
   } catch {
     return respuesta(400, { error: 'JSON inválido.' })
   }
+  const dryRun = new URL(req.url).searchParams.get('dry_run') === '1'
+
+  if (!conSecreto) {
+    if (!cuerpo || typeof cuerpo !== 'object' || Array.isArray(cuerpo)) return respuesta(400, { error: 'Se esperaba { "action": ... }.' })
+    return walletAction(db, householdId, cuerpo as Record<string, unknown>)
+  }
+
+  // Wallet PDF attachments from the Gmail script.
+  const adjuntos = (cuerpo as { adjuntos?: unknown })?.adjuntos
+  if (adjuntos !== undefined) {
+    if (!Array.isArray(adjuntos)) return respuesta(400, { error: 'Se esperaba { "adjuntos": [...] }.' })
+    if (adjuntos.length > MAX_PDFS) return respuesta(413, { error: `Máximo ${MAX_PDFS} adjuntos por lote.` })
+    const entradas: IncomingPdf[] = []
+    for (const [i, a] of adjuntos.entries()) {
+      const v = validarAdjunto(a)
+      if (typeof v === 'string') return respuesta(400, { error: `Adjunto ${i}: ${v}.` })
+      entradas.push(v)
+    }
+    const resultados = []
+    for (const e of entradas) {
+      try {
+        resultados.push({ message_id: e.messageId, adjunto_indice: e.attachmentIndex, ...(await ingestPdf(db, householdId, e, dryRun)) })
+      } catch (err) {
+        // Same contract as the notices: the batch stops and the script retries on its next run.
+        // Only ids are logged, never data from the PDF.
+        console.error('ingest-tarjeta-email pdf', e.messageId, err instanceof Error ? err.message : String(err))
+        return respuesta(500, { dry_run: dryRun, error: 'No se pudo procesar el adjunto.', fallo_en: e.messageId, resultados })
+      }
+    }
+    return respuesta(200, { dry_run: dryRun, procesados: resultados.length, resultados })
+  }
+
   const lista = Array.isArray(cuerpo) ? cuerpo : (cuerpo as { mensajes?: unknown })?.mensajes
   if (!Array.isArray(lista)) return respuesta(400, { error: 'Se esperaba { "mensajes": [...] }.' })
   if (lista.length > MAX_LOTE) return respuesta(413, { error: `Máximo ${MAX_LOTE} mensajes por lote.` })
@@ -255,10 +394,6 @@ Deno.serve(async (req) => {
   // En orden cronológico, para que la unificación vea los avisos como llegaron.
   mensajes.sort((a, b) => Date.parse(a.date_iso) - Date.parse(b.date_iso))
 
-  const dryRun = new URL(req.url).searchParams.get('dry_run') === '1'
-  const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  })
   const real = new StoreSupabase(db, householdId)
   const store: StoreAvisos = dryRun ? new StoreSimulado(real) : real
 

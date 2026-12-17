@@ -1,6 +1,7 @@
 import { supabase } from './supabaseClient'
 import { db } from './db'
-import type { Movimiento, Categoria, CompraTarjeta, TarjetaCierre, RevisionTarjeta, TarjetaAlias } from './types'
+import type { Movimiento, Categoria, CompraTarjeta, TarjetaCierre, RevisionTarjeta, TarjetaAlias, OwnHolder, CounterpartyRule } from './types'
+import { counterpartyKey } from '../supabase/functions/_shared/billeteras/text'
 import type { Table } from 'dexie'
 
 interface Sincronizable {
@@ -107,7 +108,22 @@ async function pullRemotoGenerico<T extends Sincronizable>(
 }
 
 export async function pushPending() {
-  return pushPendienteGenerico<Movimiento>('movimientos', db.movimientos)
+  return pushPendienteGenerico<Movimiento>('movimientos', db.movimientos, completeMovement)
+}
+
+/**
+ * Defaults for the movimientos columns that older movements do not have. Always
+ * uploaded: in a batch that mixes rows with and without a field, Supabase fills
+ * the missing ones with null, and these columns do not accept null.
+ */
+function completeMovement(m: Movimiento): Movimiento {
+  return {
+    ...m,
+    origen: m.origen ?? 'manual',
+    por_categorizar: m.por_categorizar ?? false,
+    editado_manual: m.editado_manual ?? false,
+    posible_duplicado: m.posible_duplicado ?? false,
+  }
 }
 
 export async function pullRemote(householdId: string) {
@@ -131,8 +147,12 @@ function completarCompra(c: CompraTarjeta): CompraTarjeta {
 export async function runSync(householdId: string) {
   if (!navigator.onLine) return
   try {
-    await pushPendienteGenerico<Movimiento>('movimientos', db.movimientos)
+    await pushPendienteGenerico<Movimiento>('movimientos', db.movimientos, completeMovement)
     await pullRemotoGenerico<Movimiento>('movimientos', db.movimientos, householdId)
+    await pushPendienteGenerico<OwnHolder>('titulares_propios', db.ownHolders)
+    await pullRemotoGenerico<OwnHolder>('titulares_propios', db.ownHolders, householdId)
+    await pushPendienteGenerico<CounterpartyRule>('reglas_contraparte', db.counterpartyRules)
+    await pullRemotoGenerico<CounterpartyRule>('reglas_contraparte', db.counterpartyRules, householdId)
     await pushPendienteGenerico<Categoria>('categorias', db.categorias)
     await pullRemotoGenerico<Categoria>('categorias', db.categorias, householdId)
     // Los alias van antes que las compras: al subir uno nuevo, un trigger de Supabase completa
@@ -174,7 +194,96 @@ export async function borrarMovimiento(id: string, householdId: string) {
  * personas editan el mismo movimiento a la vez, gana la última escritura.
  */
 export async function editarMovimiento(cambios: Movimiento, householdId: string) {
-  await db.movimientos.put({ ...cambios, updated_at: new Date().toISOString(), synced: 0 })
+  await db.movimientos.put({
+    ...cambios,
+    // Edited by hand: wallet imports never touch it again.
+    editado_manual: true,
+    // Picking a real category clears the "to categorize" badge.
+    por_categorizar: cambios.por_categorizar && cambios.categoria === UNCATEGORIZED,
+    // The user reviewed it: no longer flagged as a possible duplicate.
+    posible_duplicado: false,
+    updated_at: new Date().toISOString(),
+    synced: 0,
+  })
+  runSync(householdId)
+}
+
+const UNCATEGORIZED = 'Sin categoría'
+
+/**
+ * Batch categorization of imported movements. With `learn`, also saves a rule
+ * per counterparty so later imports get the category on their own.
+ */
+export async function categorizeMovements(
+  items: Array<{ id: string; categoria: string; contraparte: string | null }>,
+  householdId: string,
+  learn: boolean
+) {
+  const now = new Date().toISOString()
+  for (const item of items) {
+    const current = await db.movimientos.get(item.id)
+    if (!current) continue
+    await db.movimientos.put({
+      ...current,
+      categoria: item.categoria,
+      por_categorizar: item.categoria === UNCATEGORIZED,
+      updated_at: now,
+      synced: 0,
+    })
+    if (learn && item.contraparte && item.categoria !== UNCATEGORIZED) {
+      await saveCounterpartyRule(householdId, item.contraparte, item.categoria, false)
+    }
+  }
+  runSync(householdId)
+}
+
+// ---------- Own holders and counterparty rules (wallet imports) ----------
+
+export async function saveOwnHolder(householdId: string, nombre: string, id?: string) {
+  await db.ownHolders.put({
+    id: id ?? crypto.randomUUID(),
+    household_id: householdId,
+    nombre: nombre.trim(),
+    updated_at: new Date().toISOString(),
+    deleted: 0,
+    synced: 0,
+  })
+  runSync(householdId)
+}
+
+export async function deleteOwnHolder(id: string, householdId: string) {
+  const current = await db.ownHolders.get(id)
+  if (!current) return
+  await db.ownHolders.put({ ...current, deleted: 1, updated_at: new Date().toISOString(), synced: 0 })
+  runSync(householdId)
+}
+
+/**
+ * Creates or updates the rule of a counterparty. Reuses the id of an existing
+ * rule with the same key (even a deleted one) so the unique index never clashes.
+ */
+export async function saveCounterpartyRule(householdId: string, contraparte: string, categoria: string, sync = true) {
+  const clave = counterpartyKey(contraparte)
+  if (!clave) return
+  const existing = await db.counterpartyRules.where('clave').equals(clave).and((r) => r.household_id === householdId).first()
+  await db.counterpartyRules.put({
+    id: existing?.id ?? crypto.randomUUID(),
+    household_id: householdId,
+    clave,
+    contraparte: contraparte.trim(),
+    categoria,
+    origen: 'manual',
+    updated_at: new Date().toISOString(),
+    deleted: 0,
+    synced: 0,
+  })
+  if (sync) runSync(householdId)
+}
+
+export async function deleteCounterpartyRule(id: string, householdId: string) {
+  const current = await db.counterpartyRules.get(id)
+  if (!current) return
+  await db.counterpartyRules.put({ ...current, deleted: 1, updated_at: new Date().toISOString(), synced: 0 })
   runSync(householdId)
 }
 

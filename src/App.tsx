@@ -9,6 +9,10 @@ import { MovementList } from './components/MovementList'
 import { SaldoActual } from './components/SaldoActual'
 import { CategoriasAdmin } from './components/CategoriasAdmin'
 import { AliasTarjetasAdmin } from './components/AliasTarjetasAdmin'
+import { WalletImports } from './components/WalletImports'
+import { BatchCategorize } from './components/BatchCategorize'
+import { OwnHoldersAdmin } from './components/OwnHoldersAdmin'
+import { CounterpartyRulesAdmin } from './components/CounterpartyRulesAdmin'
 import { TarjetaSection } from './components/TarjetaSection'
 import { SyncStatus } from './components/SyncStatus'
 const IngresosVsGastosChart = lazy(() =>
@@ -170,8 +174,12 @@ export default function App() {
 
       {tab === 'dashboard' && (
         <>
+          <BatchCategorize householdId={household.id} categorias={nombresCategorias} />
+          <WalletImports householdId={household.id} />
           <CategoriasAdmin householdId={household.id} />
           <AliasTarjetasAdmin householdId={household.id} />
+          <OwnHoldersAdmin householdId={household.id} />
+          <CounterpartyRulesAdmin householdId={household.id} categorias={nombresCategorias} />
         </>
       )}
 

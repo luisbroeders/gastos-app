@@ -218,3 +218,10 @@ create policy "update revisiones_tarjeta same household" on revisiones_tarjeta
 -- supabase/migracion_avisos_gmail.sql (correrlo después de este archivo; la
 -- semilla de alias del final solo aplica si hay un único household).
 -- =========================================================
+
+-- =========================================================
+-- Wallet report imports (Naranja X): new movimientos columns and the tables
+-- titulares_propios, reglas_contraparte, cuentas_billetera,
+-- importaciones_billetera and operaciones_billetera are in
+-- supabase/migracion_billeteras.sql (run it after this file).
+-- =========================================================

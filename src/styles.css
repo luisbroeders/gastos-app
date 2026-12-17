@@ -874,3 +874,26 @@ header h1 {
 .alias-form { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .alias-form input { width: 90px; }
 .alias-form select { flex: 1; min-width: 150px; }
+
+/* ---------- Wallet imports ---------- */
+.categorias-admin h2 svg { vertical-align: -2px; margin-right: 4px; }
+.movement-flags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; }
+.filtro-categorizar { margin: 0 0 10px; }
+.filtro-categorizar.activo { border-color: var(--violet); color: var(--text); background: rgba(124, 108, 255, 0.15); }
+.wallet-accounts { margin: 12px 0; }
+.wallet-toggle { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; }
+.wallet-toggle input { accent-color: var(--violet); }
+.wallet-import-head { display: flex; align-items: center; gap: 4px; background: none; border: none; color: var(--text);
+  padding: 0; text-align: left; cursor: pointer; font: inherit; }
+.aviso-chip.en_prueba { color: #ffd27a; }
+.aviso-chip.aplicada { color: var(--teal); }
+.aviso-chip.descartada { color: var(--text-muted); }
+.wallet-ops { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.wallet-ops-title { margin: 8px 0 4px; font-size: 0.78rem; font-weight: 700; }
+.wallet-op { display: flex; align-items: center; gap: 8px; font-size: 0.76rem; padding: 4px 0; border-top: 1px solid var(--border); }
+.wallet-op button { border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+  border-radius: var(--radius-sm); padding: 4px 8px; font-size: 0.7rem; cursor: pointer; }
+.wallet-op .monto { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wallet-op-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 0.8rem; }
+.batch-row select, .categoria-actions select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 6px 8px; font-size: 0.78rem; max-width: 50%; }
