@@ -261,7 +261,7 @@ export function WalletImports({ householdId }: Props) {
                                 {o.sentido === 'in' ? '+' : '-'}
                                 {pesos(o.monto)}
                               </span>
-                              {(decision === 'propia' || decision === 'revisar' || decision === 'ignorada') && o.moneda === 'ARS' && imp.estado !== 'descartada' && (
+                              {(decision === 'propia' || decision === 'revisar' || decision === 'ignorada') && imp.estado !== 'descartada' && (
                                 <button type="button" disabled={busy === o.id} onClick={() => void act(o.id, () => forceLoadOperation(o.id), imp.id)}>
                                   Cargar igual
                                 </button>

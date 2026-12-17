@@ -96,13 +96,11 @@ describe('Naranja X report 2026-12 (acceptance)', () => {
   const ars = report.accounts.find((a) => a.currency === 'ARS')!
   const ops = ars.operations
 
-  it('reads the header and both accounts, keeping only the last 4 digits', () => {
+  it('reads the header and only the peso account, keeping only the last 4 digits', () => {
     expect(report.holderName).toBe('Luis Manuel Broeders')
     expect(report.period).toEqual({ year: 2026, month: 12 })
-    expect(report.accounts.map((a) => [a.currency, a.accountLast4, a.operations.length])).toEqual([
-      ['ARS', '2017', 38],
-      ['USD', '8622', 0],
-    ])
+    // The dollar account (···8622) is out of scope and skipped.
+    expect(report.accounts.map((a) => [a.currency, a.accountLast4, a.operations.length])).toEqual([['ARS', '2017', 38]])
   })
 
   it('matches the report totals', () => {
@@ -190,6 +188,19 @@ describe('validations (all or nothing)', () => {
   })
   it('rejects a report without year hints', () => {
     expect(() => naranjaX.parse(LINES, {})).toThrow(/year/)
+  })
+  it('skips the dollar block entirely, even with operations or broken totals', () => {
+    const lines = tampered('Dinero final | USD 0,00', (l) => ({ ...l, cells: ['Dinero final', 'USD 5,00', '-USD 0,00', 'USD 9,99'] }))
+    const at = lines.findIndex((l) => l.cells[0] === 'Dinero final' && l.cells[1] === 'USD 5,00')
+    lines.splice(at, 0, { page: 4, cells: ['03/DIC', '90000000099', 'Transferencia recibida', 'USD 5,00', 'USD 5,00'] })
+    const r = naranjaX.parse(lines, HINTS)
+    expect(r.accounts.map((a) => a.currency)).toEqual(['ARS'])
+    expect(r.accounts[0].operations).toHaveLength(38)
+  })
+  it('rejects a report without a peso account', () => {
+    const pesos = LINES.findIndex((l) => /cuenta en pesos/i.test(l.cells.join(' ')))
+    const lines = [...LINES.slice(0, pesos), ...LINES.filter((l) => l.page === 4)]
+    expect(() => naranjaX.parse(lines, HINTS)).toThrow(/no peso account/)
   })
   it('accepts SET as September', () => {
     const lines = LINES.map((l) => ({ ...l, cells: l.cells.map((c) => c.replace(/^(\d{2})\/DIC$/, '$1/SET')) }))

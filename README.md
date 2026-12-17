@@ -187,7 +187,7 @@ Las **palabras clave** que se usan para sugerir la categoría están en
 - Pagos fijos recurrentes / próximos vencimientos
 - Seguimiento de ahorros por cuenta/billetera
 - Reportes de Mercado Pago (el registro de adaptadores de billeteras ya está preparado) y
-  movimientos en dólares de las billeteras
+  cuentas en dólares de las billeteras (hoy se saltean)
 - Gráficos por categoría
 - Lectura de resúmenes de otros bancos además de BBVA y Banco Nación
 - Administrar formas de pago y tarjetas desde la app

@@ -23,7 +23,7 @@ secret.
    | **Cargada** | Pagos con QR y transferencias a terceros (gastos), transferencias recibidas de terceros (ingresos) y rendimientos |
    | **Vinculada** | Ya la habías cargado a mano: mismo tipo, mismo monto exacto y fecha ±2 días, con un único candidato. No se duplica |
    | **Propia** | Transferencia desde o hacia un **titular propio**. No se carga. Se ve en "Ignoradas (propias)" con el botón **Cargar igual** |
-   | **Revisar** | Operación desconocida, transferencia sin nombre o cuenta en dólares |
+   | **Revisar** | Operación desconocida o transferencia sin nombre |
 
 5. Los **rendimientos diarios** se suman en **un ingreso por mes** ("Naranja X · Rendimientos dic 2026",
    categoría *Rendimientos / Inversiones*). Cada reporte nuevo del mismo mes actualiza ese ingreso.
@@ -95,8 +95,9 @@ editado a mano: las importaciones no lo vuelven a tocar.
 
 ## Limitaciones
 
-- **Cuentas en dólares**: los movimientos de la app no tienen moneda. Las operaciones en USD quedan en
-  *Revisar* para cargarlas a mano.
+- **Cuentas en dólares**: no se leen. Del reporte solo se toma la cuenta en pesos; el bloque de la
+  cuenta en dólares se saltea entero (no se valida ni se registra). Los dólares se siguen manejando
+  solo en las compras con tarjeta de crédito.
 - **Mercado Pago**: todavía no. El registro de adaptadores (`supabase/functions/_shared/billeteras/index.ts`)
   está preparado para sumarlo: se escribe un adaptador con `detect()` y `parse()`, con su fixture y
   sus tests.

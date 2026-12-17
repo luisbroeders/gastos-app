@@ -468,7 +468,6 @@ export async function forceLoad(db: SupabaseClient, householdId: string, operati
   const row = rows[0]
   if (!row) throw new UserError('La operación no existe.')
   if (row.movimiento_id && (row.decision === 'cargada' || row.decision === 'vinculada')) throw new UserError('La operación ya está cargada.')
-  if (row.moneda !== 'ARS') throw new UserError('Las operaciones en dólares se cargan a mano.')
   const [result] = await applyRows(db, householdId, [{ ...row, decision: 'cargada', movimiento_id: null }])
   await refreshImportState(db, householdId, row.importacion_id)
   return result

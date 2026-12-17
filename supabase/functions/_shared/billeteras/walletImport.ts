@@ -4,7 +4,8 @@
 // 1. classify(): pure proposal per operation, no database. Used for the
 //    preview of an import in test mode.
 //      own-account transfer -> 'propia'   (not loaded; "Cargar igual" in the UI)
-//      unknown kind, USD, transfer without counterparty -> 'revisar'
+//      unknown kind, transfer without counterparty -> 'revisar'
+//    (adapters only return peso accounts: dollar accounts are out of scope)
 //      everything else -> 'cargada'
 //
 // 2. applyOperations(): turns the 'cargada' proposals into movements, against
@@ -55,10 +56,7 @@ export function classify(report: WalletReport, ownHolders: string[]): Classified
       let decision: Decision = 'cargada'
       let reason: string | null = null
       const isTransfer = op.kind === 'transfer_in' || op.kind === 'transfer_out'
-      if (acc.currency !== 'ARS') {
-        decision = 'revisar'
-        reason = 'Cuenta en dólares: cargala a mano'
-      } else if (op.kind === 'other') {
+      if (op.kind === 'other') {
         decision = 'revisar'
         reason = 'Operación no reconocida'
       } else if (isTransfer && !op.counterparty) {

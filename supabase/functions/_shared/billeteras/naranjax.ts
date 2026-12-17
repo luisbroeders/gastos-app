@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
 // Naranja X adapter: "Movimientos del mes de tu cuenta" PDF report.
 //
-// Layout (one block per account, pesos first, then dollars):
+// Layout (one block per account, pesos first, then dollars; only the peso
+// account is read, the dollar block is skipped):
 //   Datos cuenta en pesos
 //   Número de cuenta | Moneda
 //   <account number> | Pesos
@@ -137,10 +138,16 @@ function parseNaranjaX(lines: TextLine[], hints: ParseHints): WalletReport {
     const section = RE_SECTION.exec(n)
     if (section) {
       if (account && inTable) issues.push(`${where}: account block without "Dinero final"`)
-      account = { currency: section[1] === 'pesos' ? 'ARS' : 'USD', accountLast4: null, openingCents: null, closing: null, operations: [] }
-      accounts.push(account)
       expectAccountNumber = false
       inTable = false
+      // Dollar accounts are out of scope: their block is skipped (not parsed, not validated)
+      // until the next section header.
+      if (section[1] === 'dolares') {
+        account = null
+        continue
+      }
+      account = { currency: 'ARS', accountLast4: null, openingCents: null, closing: null, operations: [] }
+      accounts.push(account)
       continue
     }
     if (!account) continue
@@ -225,7 +232,7 @@ function parseNaranjaX(lines: TextLine[], hints: ParseHints): WalletReport {
   }
 
   if (account && inTable) issues.push('last account block without "Dinero final"')
-  if (accounts.length === 0) issues.push('no account blocks found')
+  if (accounts.length === 0) issues.push('no peso account block found')
 
   const result: WalletAccount[] = []
   const seenNumbers = new Set<string>()
