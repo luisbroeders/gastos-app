@@ -54,6 +54,24 @@ function probarDryRun() {
   correr_(true)
 }
 
+/**
+ * Manual run: sends the card notices of the last 24 hours, even if they are older
+ * than the last run. Notices already processed are never duplicated. It does
+ * not move the last-run mark and does not send wallet PDFs. The result is logged.
+ */
+function procesarUltimas24Horas() {
+  var lock = LockService.getScriptLock()
+  if (!lock.tryLock(10 * 1000)) {
+    Logger.log('Ya hay una corrida en curso; probá de nuevo en un minuto.')
+    return
+  }
+  try {
+    correr_(leerConfig_().dryRun, Math.floor(Date.now() / 1000) - 24 * 60 * 60)
+  } finally {
+    lock.releaseLock()
+  }
+}
+
 /** Crea el trigger de cada 5 minutos (borra antes los anteriores de esta función). */
 function instalarTrigger() {
   desinstalarTrigger()
@@ -98,11 +116,11 @@ function leerConfig_() {
   }
 }
 
-function correr_(dryRun) {
+function correr_(dryRun, forcedSince) {
   var cfg = leerConfig_()
   var inicio = Math.floor(Date.now() / 1000)
   var ultimoOk = parseInt(cfg.props.getProperty(PROP_ULTIMO_OK) || '0', 10)
-  var desde = ultimoOk > 0 ? ultimoOk - SOLAPE_SEGUNDOS : inicio - cfg.backfillDias * 24 * 60 * 60
+  var desde = forcedSince || (ultimoOk > 0 ? ultimoOk - SOLAPE_SEGUNDOS : inicio - cfg.backfillDias * 24 * 60 * 60)
 
   var recordados = JSON.parse(cfg.props.getProperty(PROP_IDS) || '[]')
   var yaEnviado = {}
@@ -115,8 +133,8 @@ function correr_(dryRun) {
   for (var i = 0; i < mensajes.length; i += TAMANIO_LOTE) {
     var lote = mensajes.slice(i, i + TAMANIO_LOTE)
     var respuesta = enviar_(cfg, lote, dryRun)
+    if (dryRun || forcedSince) Logger.log(JSON.stringify(respuesta.resultados, null, 2))
     if (dryRun) {
-      Logger.log(JSON.stringify(respuesta.resultados, null, 2))
       continue
     }
     lote.forEach(function (m) { recordados.push(m.message_id) })
@@ -127,6 +145,7 @@ function correr_(dryRun) {
     cfg.props.setProperty(PROP_IDS, JSON.stringify(recordados))
   }
 
+  if (forcedSince) return // manual run: no wallet PDFs and the mark is not moved
   sendWalletPdfs_(cfg, desde, dryRun)
 
   if (dryRun) return // en dry run no se avanza la marca: la corrida real va a mirar la misma ventana

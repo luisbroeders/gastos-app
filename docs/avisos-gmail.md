@@ -187,6 +187,10 @@ fecha y monto (ver "Reglas que aplica la función").
   ```
   Los avisos ya procesados no se vuelven a procesar. Si después querés reprocesarlos, borrá también
   sus filas de `notificaciones_tarjeta` y ejecutá **`reiniciarMarca`** en Apps Script.
+- **Un aviso quedó afuera de la ventana** (por ejemplo, llegó antes de activar un remitente nuevo):
+  ejecutá **`procesarUltimas24Horas`** en Apps Script. Manda los avisos de las últimas 24 horas,
+  muestra el resultado en el registro y no mueve la marca. Los que ya estaban procesados no se
+  duplican.
 
 ## Cómo saber si sigue funcionando
 
