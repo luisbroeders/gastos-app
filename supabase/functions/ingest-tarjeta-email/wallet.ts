@@ -21,6 +21,7 @@ import {
   type MovementType,
   type NewMovement,
   type PendingOperation,
+  yieldDetail,
 } from '../_shared/billeteras/walletImport.ts'
 import type { OperationKind, WalletId } from '../_shared/billeteras/types.ts'
 
@@ -59,6 +60,21 @@ function countBy<T>(xs: T[], key: (x: T) => string): Record<string, number> {
   const out: Record<string, number> = {}
   for (const x of xs) out[key(x)] = (out[key(x)] ?? 0) + 1
   return out
+}
+
+/** Default holder name of an account: the first name in the report header ("Luis Manuel Broeders" -> "Luis"). */
+function firstName(holderName: string | null): string | null {
+  const w = holderName?.trim().split(/\s+/)[0]
+  return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : null
+}
+
+/** Holder name of each account of a wallet, by last 4 digits. */
+async function accountHolders(db: SupabaseClient, householdId: string, wallet: string): Promise<Record<string, string | null>> {
+  const rows = must(
+    await db.from('cuentas_billetera').select('cuenta_ultimos4, titular').eq('household_id', householdId).eq('billetera', wallet),
+    'cuentas_billetera',
+  )
+  return Object.fromEntries((rows ?? []).map((r) => [r.cuenta_ultimos4 as string, (r.titular as string | null) ?? null]))
 }
 
 function monthEnd(month: string): string {
@@ -208,7 +224,8 @@ async function applyRows(db: SupabaseClient, householdId: string, rows: Operatio
   const walletName = adapterById(ops[0].wallet)?.displayName ?? ops[0].wallet
   const store = new SupabaseApplyStore(db, householdId)
   const nowIso = new Date().toISOString()
-  const results = await applyOperations(ops, store, { householdId, walletName, nowIso, newId: () => crypto.randomUUID() })
+  const holders = await accountHolders(db, householdId, ops[0].wallet)
+  const results = await applyOperations(ops, store, { householdId, walletName, accountHolders: holders, nowIso, newId: () => crypto.randomUUID() })
   for (const r of results) {
     must(
       await db
@@ -369,17 +386,31 @@ export async function ingestPdf(db: SupabaseClient, householdId: string, input: 
   }
   if (dryRun) return base
 
-  // Accounts: created on the first report, in test mode.
+  // Accounts: created on the first report, in test mode, named after the report holder.
+  // A name the user already set is kept.
+  const holder = firstName(report.holderName)
   for (const acc of report.accounts) {
     must(
       await db
         .from('cuentas_billetera')
         .upsert(
-          { household_id: householdId, billetera: report.wallet, cuenta_ultimos4: acc.accountLast4, moneda: acc.currency },
+          { household_id: householdId, billetera: report.wallet, cuenta_ultimos4: acc.accountLast4, moneda: acc.currency, titular: holder },
           { onConflict: 'household_id,billetera,cuenta_ultimos4', ignoreDuplicates: true },
         ),
       'cuentas_billetera',
     )
+    if (holder) {
+      must(
+        await db
+          .from('cuentas_billetera')
+          .update({ titular: holder })
+          .eq('household_id', householdId)
+          .eq('billetera', report.wallet)
+          .eq('cuenta_ultimos4', acc.accountLast4)
+          .is('titular', null),
+        'cuentas_billetera',
+      )
+    }
   }
   const accounts = must(
     await db.from('cuentas_billetera').select('cuenta_ultimos4, carga_automatica, ultimo_periodo').eq('household_id', householdId).eq('billetera', report.wallet),
@@ -490,6 +521,56 @@ export async function forceLoad(db: SupabaseClient, householdId: string, operati
   const [result] = await applyRows(db, householdId, [{ ...row, decision: 'cargada', movimiento_id: null }])
   await refreshImportState(db, householdId, row.importacion_id)
   return result
+}
+
+const MAX_HOLDER_CHARS = 40
+
+/**
+ * Sets the holder name of an account and renames its monthly yield movements
+ * (except the ones the user edited or deleted).
+ */
+export async function renameAccount(db: SupabaseClient, householdId: string, accountId: string, rawName: unknown) {
+  const name = typeof rawName === 'string' ? rawName.trim().replace(/\s+/g, ' ') : ''
+  if (!name) throw new UserError('Escribí un nombre.')
+  if (name.length > MAX_HOLDER_CHARS) throw new UserError(`El nombre puede tener hasta ${MAX_HOLDER_CHARS} caracteres.`)
+  const rows = must(
+    await db.from('cuentas_billetera').select('billetera, cuenta_ultimos4').eq('household_id', householdId).eq('id', accountId).limit(1),
+    'cuentas_billetera',
+  )
+  const account = rows?.[0]
+  if (!account) throw new UserError('La cuenta no existe.')
+  const now = new Date().toISOString()
+  must(
+    await db.from('cuentas_billetera').update({ titular: name, updated_at: now }).eq('household_id', householdId).eq('id', accountId),
+    'cuentas_billetera',
+  )
+
+  const ops = must(
+    await db
+      .from('operaciones_billetera')
+      .select('movimiento_id')
+      .eq('household_id', householdId)
+      .eq('billetera', account.billetera)
+      .eq('cuenta_ultimos4', account.cuenta_ultimos4)
+      .eq('tipo_operacion', 'yield')
+      .not('movimiento_id', 'is', null),
+    'operaciones_billetera',
+  )
+  const ids = [...new Set((ops ?? []).map((o) => o.movimiento_id as string))]
+  if (ids.length) {
+    const walletName = adapterById(account.billetera)?.displayName ?? account.billetera
+    must(
+      await db
+        .from('movimientos')
+        .update({ detalle: yieldDetail(walletName, name, account.cuenta_ultimos4), updated_at: now })
+        .eq('household_id', householdId)
+        .in('id', ids)
+        .eq('editado_manual', false)
+        .eq('deleted', 0),
+      'movimientos',
+    )
+  }
+  return { titular: name, rendimientos: ids.length }
 }
 
 /** Error caused by the request (shown to the user as is, status 400). */

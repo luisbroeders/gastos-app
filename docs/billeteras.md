@@ -32,8 +32,13 @@ secret.
    | **Propia** | Transferencia desde o hacia un **titular propio**. No se carga. Se ve en "Ignoradas (propias)" con el botón **Cargar igual** |
    | **Revisar** | Operación desconocida o transferencia sin nombre |
 
-5. Los **rendimientos diarios** se suman en **un ingreso por mes** ("Naranja X · Rendimientos dic 2026",
-   categoría *Rendimientos / Inversiones*). Cada reporte nuevo del mismo mes actualiza ese ingreso.
+5. Los **rendimientos diarios** se suman en **un ingreso por cuenta y por mes**, con el nombre del
+   titular ("Rendimientos Naranja X - Luis", categoría *Rendimientos / Inversiones*). Cada reporte nuevo
+   del mismo mes actualiza ese ingreso.
+   - El titular de cada cuenta se toma del encabezado del primer reporte (el primer nombre) y se puede
+     cambiar en el Dashboard, en la lista de cuentas. Al cambiarlo se renombran también los rendimientos
+     ya cargados de esa cuenta, salvo los que editaste o borraste.
+   - Sin titular, el ingreso lleva los últimos 4 dígitos de la cuenta ("Rendimientos Naranja X ···2017").
 6. La **categoría** se elige en este orden:
    1. La regla de la contraparte.
    2. La del movimiento manual parecido.
@@ -66,7 +71,8 @@ te convenza, activá **Automática** en la cuenta: desde ahí los reportes se ca
 
 ## Instalación
 
-1. **Migración**: en Supabase → SQL Editor, corré `supabase/migracion_billeteras.sql`.
+1. **Migración**: en Supabase → SQL Editor, corré `supabase/migracion_billeteras.sql` y después
+   `supabase/migracion_billeteras_titular.sql`.
    - Hacelo **antes** de publicar la versión nueva de la app.
    - También siembra los titulares propios.
 2. **Edge Function**: volvé a desplegar `ingest-tarjeta-email`, ahora con los archivos de

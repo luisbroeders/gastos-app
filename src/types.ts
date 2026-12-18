@@ -57,6 +57,8 @@ export interface WalletAccountRow {
   billetera: string
   cuenta_ultimos4: string
   moneda: 'ARS' | 'USD'
+  /** Holder name used in the monthly yield movement ("Rendimientos Naranja X - Luis"). */
+  titular: string | null
   carga_automatica: boolean
   ultimo_reporte_at: string | null
   ultimo_periodo: string | null

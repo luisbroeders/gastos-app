@@ -7,6 +7,7 @@ import {
   listWalletAccounts,
   listWalletImports,
   listWalletOperations,
+  renameWalletAccount,
   setAutomaticLoading,
   uploadWalletPdf,
   walletName,
@@ -157,6 +158,25 @@ export function WalletImports({ householdId }: Props) {
             <li key={a.id} className="categoria-row">
               <span className="categoria-nombre">
                 {walletName(a.billetera)} {a.moneda} ···{a.cuenta_ultimos4}
+                <input
+                  key={`${a.id}-${a.titular ?? ''}`}
+                  className="wallet-titular"
+                  type="text"
+                  maxLength={40}
+                  placeholder="Titular"
+                  aria-label="Titular de la cuenta"
+                  title="Nombre que se usa en el rendimiento del mes (Rendimientos Naranja X - Nombre)"
+                  defaultValue={a.titular ?? ''}
+                  disabled={busy === `name-${a.id}`}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') e.currentTarget.blur()
+                  }}
+                  onBlur={(e) => {
+                    const value = e.currentTarget.value.trim()
+                    if (value && value !== (a.titular ?? '')) void act(`name-${a.id}`, () => renameWalletAccount(a.id, value))
+                    else e.currentTarget.value = a.titular ?? ''
+                  }}
+                />
                 <span className="rev-item-sub">
                   {' '}
                   Último reporte procesado: {a.ultimo_reporte_at ? `${a.ultimo_periodo ?? ''} · ${fechaHoraCorta(a.ultimo_reporte_at)}` : 'nunca'}

@@ -23,6 +23,7 @@
 //   body    { "action": "confirmar" | "descartar", "import_id": "..." }
 //           { "action": "cargar_igual", "operacion_id": "..." }
 //           { "action": "subir_pdf", "nombre_archivo": "...", "pdf_base64": "..." }
+//           { "action": "renombrar_cuenta", "cuenta_id": "...", "titular": "..." }
 // ---------------------------------------------------------------------------
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -38,7 +39,7 @@ import {
   type Resultado,
   type StoreAvisos,
 } from '../_shared/unificarAviso.ts'
-import { confirmImport, discardImport, forceLoad, ingestPdf, UserError, type IncomingPdf } from './wallet.ts'
+import { confirmImport, discardImport, forceLoad, ingestPdf, renameAccount, UserError, type IncomingPdf } from './wallet.ts'
 
 /** 'YYYY-MM-DD' corrida `dias` días. */
 function sumarDias(fecha: string, dias: number): string {
@@ -264,6 +265,10 @@ async function walletAction(db: SupabaseClient, householdId: string, body: Recor
         const nombre = typeof body.nombre_archivo === 'string' ? body.nombre_archivo : null
         const r = await ingestPdf(db, householdId, { origin: 'manual', messageId: null, attachmentIndex: null, subject: null, fileName: nombre, receivedAt: new Date().toISOString(), pdf }, false)
         return respuesta(200, r)
+      }
+      case 'renombrar_cuenta': {
+        const accountId = id('cuenta_id')
+        return accountId ? respuesta(200, await renameAccount(db, householdId, accountId, body.titular)) : respuesta(400, { error: 'Falta cuenta_id.' })
       }
       default:
         return respuesta(400, { error: 'Acción desconocida.' })

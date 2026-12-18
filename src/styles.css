@@ -883,6 +883,7 @@ header h1 {
 .wallet-accounts { margin: 12px 0; }
 .wallet-toggle { display: flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; }
 .wallet-toggle input { accent-color: var(--violet); }
+.categoria-row input.wallet-titular { width: 110px; flex: none; margin: 0 6px; padding: 2px 6px; font-size: 0.8rem; }
 .wallet-import-head { display: flex; align-items: center; gap: 4px; background: none; border: none; color: var(--text);
   padding: 0; text-align: left; cursor: pointer; font: inherit; }
 .aviso-chip.en_prueba { color: #ffd27a; }

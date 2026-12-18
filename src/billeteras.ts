@@ -16,7 +16,7 @@ export function walletName(id: string | null): string {
 export async function listWalletAccounts(householdId: string): Promise<WalletAccountRow[]> {
   const { data, error } = await supabase
     .from('cuentas_billetera')
-    .select('id, billetera, cuenta_ultimos4, moneda, carga_automatica, ultimo_reporte_at, ultimo_periodo')
+    .select('id, billetera, cuenta_ultimos4, moneda, titular, carga_automatica, ultimo_reporte_at, ultimo_periodo')
     .eq('household_id', householdId)
     .order('billetera')
   if (error) throw new Error(error.message)
@@ -84,6 +84,11 @@ export function confirmImport(importId: string) {
 
 export function discardImport(importId: string) {
   return invoke<{ estado: string }>({ action: 'descartar', import_id: importId })
+}
+
+/** Sets the account holder name; the function also renames the account's yield movements. */
+export function renameWalletAccount(accountId: string, titular: string) {
+  return invoke<{ titular: string; rendimientos: number }>({ action: 'renombrar_cuenta', cuenta_id: accountId, titular })
 }
 
 export function forceLoadOperation(operationId: string) {

@@ -158,14 +158,14 @@ describe('Naranja X report 2026-12 (acceptance)', () => {
     const store = new InMemoryApplyStore()
     let n = 0
     const ops = pending()
-    const results = await applyOperations(ops, store, { householdId: 'h', walletName: 'Naranja X', nowIso: '2026-12-17T12:00:00Z', newId: () => `m-${++n}` })
+    const results = await applyOperations(ops, store, { householdId: 'h', walletName: 'Naranja X', accountHolders: { '2017': 'Luis' }, nowIso: '2026-12-17T12:00:00Z', newId: () => `m-${++n}` })
     store.record(ops, results)
     const gastos = store.movements.filter((m) => m.tipo === 'gasto')
     const ingresos = store.movements.filter((m) => m.tipo === 'ingreso')
     expect(gastos).toHaveLength(10)
     expect(ingresos).toHaveLength(2)
     const yieldIncome = ingresos.find((m) => m.categoria === 'Rendimientos / Inversiones')!
-    expect(yieldIncome).toMatchObject({ monto: 8174.27, fecha: '2026-12-15', detalle: 'Naranja X · Rendimientos dic 2026', forma_pago: null })
+    expect(yieldIncome).toMatchObject({ monto: 8174.27, fecha: '2026-12-15', detalle: 'Rendimientos Naranja X - Luis', forma_pago: null })
     expect(ingresos.find((m) => m !== yieldIncome)).toMatchObject({ monto: 27225, forma_pago: 'Transferencia', detalle: 'Naranja X · CARABELLI/ ALEJANDR' })
     expect(gastos.filter((m) => m.forma_pago === 'Billetera Digital')).toHaveLength(3)
     expect(gastos.find((m) => m.monto === 15000)).toMatchObject({ detalle: 'Naranja X · Walter David Rosales', categoria: 'Sin categoría', por_categorizar: true, origen: 'billetera' })
@@ -284,7 +284,20 @@ describe('dedup, links and categories', () => {
     expect(yieldMov().monto).toBeCloseTo(547.95 * 7, 2)
     store.record(rest, await applyOperations(rest, store, c))
     expect(store.movements.filter((m) => m.categoria === 'Rendimientos / Inversiones')).toHaveLength(1)
-    expect(yieldMov()).toMatchObject({ monto: 8174.27, fecha: '2026-12-15' })
+    expect(yieldMov()).toMatchObject({ monto: 8174.27, fecha: '2026-12-15', detalle: 'Rendimientos Naranja X ···2017' })
+  })
+
+  it('names the yield after the account holder, and renames it on the next report', async () => {
+    const store = new InMemoryApplyStore()
+    const all = pending()
+    const firstHalf = all.filter((o) => o.kind === 'yield' && o.date <= '2026-12-07')
+    const rest = all.filter((o) => o.kind === 'yield' && o.date > '2026-12-07')
+    const c = ctx()
+    store.record(firstHalf, await applyOperations(firstHalf, store, c))
+    const yieldMov = () => store.movements.find((m) => m.categoria === 'Rendimientos / Inversiones')!
+    expect(yieldMov().detalle).toBe('Rendimientos Naranja X ···2017')
+    store.record(rest, await applyOperations(rest, store, { ...c, accountHolders: { '2017': 'Eugenia' } }))
+    expect(yieldMov().detalle).toBe('Rendimientos Naranja X - Eugenia')
   })
 
   it('never brings back a deleted monthly yield, nor touches an edited one', async () => {

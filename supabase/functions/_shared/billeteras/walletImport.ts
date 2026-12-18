@@ -10,7 +10,8 @@
 //
 // 2. applyOperations(): turns the 'cargada' proposals into movements, against
 //    the current state of the database (through ApplyStore):
-//      - yields: one income per account and month, updated by later reports
+//      - yields: one income per account and month, named after the account
+//        holder ("Rendimientos Naranja X - Luis"), updated by later reports
 //        (never touched if the user edited or deleted it);
 //      - payments and transfers: linked to a manual movement with the same
 //        type, exact amount and date within ±LINK_WINDOW_DAYS when there is
@@ -139,6 +140,8 @@ export interface ApplyStore {
 export interface ApplyContext {
   householdId: string
   walletName: string // "Naranja X"
+  /** Holder name shown for each account (by last 4 digits), e.g. { '2017': 'Luis' }. */
+  accountHolders?: Record<string, string | null>
   nowIso: string
   newId: () => string
 }
@@ -147,8 +150,6 @@ function shiftDays(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
 }
-
-const MONTH_NAMES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
 function centsToAmount(cents: number): number {
   return Math.round(cents) / 100
@@ -165,9 +166,10 @@ export function movementDetail(walletName: string, op: Pick<WalletOperation, 'ki
   return `${walletName} · ${op.counterparty ?? op.description}`
 }
 
-function yieldDetail(walletName: string, month: string): string {
-  const [y, m] = month.split('-').map(Number)
-  return `${walletName} · Rendimientos ${MONTH_NAMES[m - 1]} ${y}`
+/** "Rendimientos Naranja X - Luis"; without a holder name, the account's last 4 digits. */
+export function yieldDetail(walletName: string, holder: string | null | undefined, accountLast4: string): string {
+  const name = holder?.trim()
+  return name ? `Rendimientos ${walletName} - ${name}` : `Rendimientos ${walletName} ···${accountLast4}`
 }
 
 /** Category whose keywords appear as whole words in the text, or null. */
@@ -268,6 +270,7 @@ export async function applyOperations(ops: PendingOperation[], store: ApplyStore
     const lastDate = [...previous, ...group].map((y) => y.date).sort().pop()!
     const existingId = previous.find((p) => p.movementId)?.movementId ?? null
     const existing = existingId ? await store.getMovement(existingId) : null
+    const detalle = yieldDetail(ctx.walletName, ctx.accountHolders?.[last4], last4)
 
     let movementId: string | null
     let decision: Decision = 'cargada'
@@ -282,7 +285,7 @@ export async function applyOperations(ops: PendingOperation[], store: ApplyStore
       reason = 'El rendimiento del mes fue editado a mano: sumalo vos'
     } else if (existing) {
       movementId = existing.id
-      await store.updateMovement(existing.id, { monto: centsToAmount(totalCents), fecha: lastDate, updated_at: ctx.nowIso })
+      await store.updateMovement(existing.id, { monto: centsToAmount(totalCents), fecha: lastDate, detalle, updated_at: ctx.nowIso })
     } else {
       movementId = ctx.newId()
       await store.insertMovement({
@@ -290,7 +293,7 @@ export async function applyOperations(ops: PendingOperation[], store: ApplyStore
         id: movementId,
         fecha: lastDate,
         categoria: YIELD_CATEGORY,
-        detalle: yieldDetail(ctx.walletName, month),
+        detalle,
         monto: centsToAmount(totalCents),
         forma_pago: null,
         por_categorizar: false,

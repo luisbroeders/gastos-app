@@ -166,7 +166,7 @@ resumen.
 - **Billeteras digitales**: reportes PDF de Naranja X recibidos por mail (o subidos a mano). Cada
   cuenta arranca **en prueba**: los reportes esperan tu confirmación hasta que activás la carga
   automática. Las transferencias entre **titulares propios** no se cargan, lo que ya cargaste a
-  mano se vincula en vez de duplicarse, y los rendimientos se suman en un ingreso por mes. El PDF
+  mano se vincula en vez de duplicarse, y los rendimientos se suman en un ingreso por cuenta y por mes, con el nombre del titular. El PDF
   no se guarda. Guía: [docs/billeteras.md](docs/billeteras.md).
 - **Por categorizar**: los movimientos importados sin categoría, para categorizarlos en lote (y
   opcionalmente recordar la categoría de cada contraparte).
