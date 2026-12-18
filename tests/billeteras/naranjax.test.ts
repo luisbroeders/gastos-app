@@ -8,7 +8,7 @@ import {
   type TextLine,
 } from '../../supabase/functions/_shared/billeteras/index'
 import { naranjaX } from '../../supabase/functions/_shared/billeteras/naranjax'
-import { parseMoney, periodFromHints, yearForMonth } from '../../supabase/functions/_shared/billeteras/text'
+import { formatCents, parseMoney, periodFromHints, yearForMonth } from '../../supabase/functions/_shared/billeteras/text'
 import {
   applyOperations,
   categoryFromKeywords,
@@ -110,7 +110,7 @@ describe('Naranja X report 2026-12 (acceptance)', () => {
     expect(ars.totalOutCents).toBe(694707035)
   })
 
-  it('has dates with year, operation numbers and directions from the balance', () => {
+  it('has dates with year, operation numbers and directions', () => {
     expect(ops[0]).toMatchObject({ date: '2026-12-01', kind: 'yield', direction: 'in', amountCents: 54795 })
     expect(ops.every((o) => /^2026-12-\d{2}$/.test(o.date) && /^\d+$/.test(o.operationNumber))).toBe(true)
   })
@@ -174,9 +174,31 @@ describe('Naranja X report 2026-12 (acceptance)', () => {
 })
 
 describe('validations (all or nothing)', () => {
-  it('rejects a broken balance chain', () => {
+  it('ignores running balances that are off (a pending hold lowers the later rows)', () => {
+    // As in a real report: from the 20th row on, "Dinero a la fecha" is 23.859,79 lower
+    // than it should be, so the last balance no longer matches "Dinero final".
+    const HOLD = 2385979
+    let row = 0
+    let inPesos = false
+    const lines = LINES.map((l) => {
+      if (/cuenta en pesos/i.test(l.cells.join(' '))) inPesos = true
+      if (/cuenta en d/i.test(l.cells.join(' '))) inPesos = false
+      if (!inPesos || !/^\d{2}\/[A-Z]{3}$/.test(l.cells[0]) || ++row < 20) return l
+      const last = l.cells.length - 1
+      const shifted = formatCents(parseMoney(l.cells[last])!.cents - HOLD)
+      return { ...l, cells: [...l.cells.slice(0, last), `$ ${shifted}`] }
+    })
+    const r = naranjaX.parse(lines, HINTS)
+    const ops = r.accounts[0].operations
+    expect(ops).toHaveLength(38)
+    expect(r.accounts[0].closingCents).toBe(94565012)
+    expect(ops.filter((o) => o.kind === 'other')).toHaveLength(0)
+    const original = naranjaX.parse(LINES, HINTS).accounts[0].operations
+    expect(ops.map((o) => o.direction)).toEqual(original.map((o) => o.direction))
+  })
+  it('rejects an amount that breaks the income/expense totals (a row was misread)', () => {
     const lines = tampered('$ 17.500,00', (l) => ({ ...l, cells: l.cells.map((c) => (c === '$ 17.500,00' ? '$ 17.400,00' : c)) }))
-    expect(() => naranjaX.parse(lines, HINTS)).toThrow(WalletParseError)
+    expect(() => naranjaX.parse(lines, HINTS)).toThrow(/expenses add up/)
   })
   it('rejects totals that do not match', () => {
     const lines = tampered('Dinero final | $ 6.389.399,27', (l) => ({ ...l, cells: l.cells.map((c) => (c === '$ 6.389.399,27' ? '$ 6.389.399,28' : c)) }))

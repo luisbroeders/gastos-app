@@ -14,7 +14,11 @@
 //   Dinero final | $ 6.389.399,27 | -$ 6.947.070,35 | $ 945.650,12
 //
 // The amount sits in the "Ingreso" or "Egreso" column, but the text does not
-// say which one: the direction comes from the balance delta. Rows have no
+// say which one: the direction comes from the description (a known kind), or
+// else from the sign of the balance change. The running balance itself is NOT
+// validated: Naranja X sometimes prints it off (e.g. a pending hold lowers the
+// "Dinero a la fecha" of later rows), while the rows and the income/expense
+// totals are still right. The totals are the check that every row was read. Rows have no
 // year: it comes from the hints (file name YYYYMM, PDF creation date).
 // A page break can push the tail of a counterparty name to the next page
 // (e.g. "EMANUEL" alone at the top): it still belongs to the previous row.
@@ -243,28 +247,30 @@ function parseNaranjaX(lines: TextLine[], hints: ParseHints): WalletReport {
       issues.push(`${label}: missing "Dinero inicial" or "Dinero final"`)
       continue
     }
-    // Balance chain: every row must move the balance by exactly its amount.
+    // Direction: the known kind decides; the balance change is only a hint (it is not
+    // validated, see the header). Only an exact opposite change overrides the kind.
     let balance = acc.openingCents
     let totalIn = 0
     let totalOut = 0
     for (const op of acc.operations) {
       const delta = op.balanceCents - balance
-      if (delta === op.amountCents) op.direction = 'in'
-      else if (delta === -op.amountCents) op.direction = 'out'
-      else issues.push(`${label}, op ${op.operationNumber}: balance chain breaks (${formatCents(balance)} -> ${formatCents(op.balanceCents)} with amount ${formatCents(op.amountCents)})`)
+      const exact: Direction | null = delta === op.amountCents ? 'in' : delta === -op.amountCents ? 'out' : null
+      if (op.expectedDirection && exact && exact !== op.expectedDirection) {
+        // A known description that clearly moved the other way is not trusted: it goes to review.
+        op.direction = exact
+        op.kind = 'other'
+      } else {
+        op.direction = op.expectedDirection ?? exact ?? (delta > 0 ? 'in' : 'out')
+      }
       if (op.direction === 'in') totalIn += op.amountCents
-      if (op.direction === 'out') totalOut += op.amountCents
-      // A known description with the opposite direction is not trusted: it goes to review.
-      if (op.direction && op.expectedDirection && op.direction !== op.expectedDirection) op.kind = 'other'
+      else totalOut += op.amountCents
       if (seenNumbers.has(op.operationNumber)) issues.push(`${label}: repeated operation number ${op.operationNumber}`)
       seenNumbers.add(op.operationNumber)
       balance = op.balanceCents
     }
     const { inCents, outCents, closingCents } = acc.closing
-    if (balance !== closingCents) issues.push(`${label}: last balance ${formatCents(balance)} differs from "Dinero final" ${formatCents(closingCents)}`)
     if (totalIn !== inCents) issues.push(`${label}: income adds up to ${formatCents(totalIn)}, report says ${formatCents(inCents)}`)
     if (totalOut !== outCents) issues.push(`${label}: expenses add up to ${formatCents(totalOut)}, report says ${formatCents(outCents)}`)
-    if (acc.openingCents + inCents - outCents !== closingCents) issues.push(`${label}: opening + income - expenses does not match the closing balance`)
 
     result.push({
       currency: acc.currency,

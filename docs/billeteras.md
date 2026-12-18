@@ -12,10 +12,17 @@ secret.
    y manda cada PDF a la Edge Function `ingest-tarjeta-email`.
 3. La función identifica la billetera **por el contenido** del PDF (no por el asunto ni el nombre del
    archivo), lo lee y lo valida. **Si algo no cierra, no se carga nada.** Los controles son:
-   - El saldo cierra fila por fila.
-   - Ingresos y egresos coinciden con los totales del reporte.
-   - Inicial + ingresos − egresos = final.
+   - La suma de ingresos y la de egresos coinciden con los totales del reporte (así se sabe que se
+     leyeron todas las filas).
    - Todas las filas tienen fecha, número de operación y monto.
+
+   Los saldos ("Dinero a la fecha" y el saldo final) **no se validan**: Naranja X a veces los
+   imprime corridos (por ejemplo, una retención pendiente baja el saldo de las filas siguientes)
+   aunque los movimientos estén bien. Si una operación es ingreso o egreso se sabe por su
+   descripción (rendimiento, transferencia recibida o enviada, pago con QR).
+
+   Si un reporte falló y se corrige el lector, se puede volver a subir el mismo PDF: la importación
+   con error se reemplaza.
 4. Cada operación recibe una decisión:
 
    | Decisión | Qué es |

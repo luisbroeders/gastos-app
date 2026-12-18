@@ -258,9 +258,27 @@ async function extract(pdfBytes: Uint8Array) {
 export async function ingestPdf(db: SupabaseClient, householdId: string, input: IncomingPdf, dryRun: boolean): Promise<ImportSummary> {
   const sha = await sha256Hex(input.pdf)
 
+  // A failed import of this same PDF or mail attachment holds nothing (no operations):
+  // it is replaced, so a fixed parser can retry it.
+  if (!dryRun) {
+    must(await db.from('importaciones_billetera').delete().eq('household_id', householdId).eq('pdf_sha256', sha).eq('estado', 'error'), 'importaciones_billetera')
+    if (input.messageId !== null) {
+      must(
+        await db
+          .from('importaciones_billetera')
+          .delete()
+          .eq('household_id', householdId)
+          .eq('gmail_message_id', input.messageId)
+          .eq('adjunto_indice', input.attachmentIndex ?? 0)
+          .eq('estado', 'error'),
+        'importaciones_billetera',
+      )
+    }
+  }
+
   // Same PDF (or same mail attachment) already processed: nothing to do.
   const dup = must(
-    await db.from('importaciones_billetera').select('id, estado, billetera, periodo').eq('household_id', householdId).eq('pdf_sha256', sha).limit(1),
+    await db.from('importaciones_billetera').select('id, estado, billetera, periodo').eq('household_id', householdId).eq('pdf_sha256', sha).neq('estado', 'error').limit(1),
     'importaciones_billetera',
   )
   if (dup?.[0]) return { import_id: dup[0].id, estado: 'duplicada', billetera: dup[0].billetera, periodo: dup[0].periodo }
@@ -272,6 +290,7 @@ export async function ingestPdf(db: SupabaseClient, householdId: string, input: 
         .eq('household_id', householdId)
         .eq('gmail_message_id', input.messageId)
         .eq('adjunto_indice', input.attachmentIndex ?? 0)
+        .neq('estado', 'error')
         .limit(1),
       'importaciones_billetera',
     )
