@@ -6,7 +6,7 @@ App para registrar gastos e ingresos familiares desde el celular, con:
 - **Offline-first**: podés cargar un gasto sin señal; se guarda en el celular (IndexedDB) y se sincroniza solo cuando vuelve la conexión
 - **Multi-usuario**: vos e Inés ven y cargan los mismos movimientos
 - **Tarjetas de crédito**: compras en cuotas, acumulado por ciclo y revisión del resumen del banco (PDF)
-- **Carga automática desde Gmail**: los mails de aviso de consumo (BBVA y Prisma/Payway) crean las compras solos
+- **Carga automática desde Gmail**: los mails de aviso de consumo (BBVA, Prisma/Payway y Mastercard de Banco Nación) crean las compras solos
 - **Billeteras digitales**: los reportes PDF de Naranja X que te mandás por mail se cargan como movimientos, sin duplicar lo que ya cargaste a mano
 
 Costo: **$0**, usando los planes free de Supabase y Vercel (alcanzan de sobra para uso familiar).
@@ -142,7 +142,7 @@ resumen.
     una compra, la revisión se actualiza sola.
 
 - **Avisos por mail (carga automática)**: un script de Google Apps Script lee los mails de aviso de
-  consumo de BBVA y de Prisma/Payway y los manda a una Edge Function de Supabase, que crea las compras
+  consumo de BBVA, de Prisma/Payway y de la Mastercard de Banco Nación, y los manda a una Edge Function de Supabase, que crea las compras
   solas (llegan a los celulares por el sync). La instalación paso a paso está en
   [docs/avisos-gmail.md](docs/avisos-gmail.md).
   - Las compras que llegan por mail tienen el ícono de un sobre. Igual que las manuales, **no

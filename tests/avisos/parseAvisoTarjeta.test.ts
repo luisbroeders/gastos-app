@@ -165,6 +165,70 @@ describe('formato Prisma', () => {
   })
 })
 
+describe('formato BNA (MisConsultas)', () => {
+  const variant = (from: string, to: string) => ({ ...MAIL.bna5, html: MAIL.bna5.html.replace(from, to) })
+
+  it('reconoce el remitente', () => {
+    expect(fuenteDeRemitente('alertas@misconsultas.com.ar <alertas@misconsultas.com.ar>')).toBe('bna')
+  })
+
+  it('#5 compra aprobada en 1 cuota, con fecha, hora y tarjeta del cuerpo', () => {
+    const a = parseAvisoTarjeta(MAIL.bna5)!
+    expect(a).toMatchObject({
+      fuente: 'bna',
+      tipo_aviso: 'consumo',
+      resultado: 'ok',
+      tarjeta_last4: '9573',
+      marca: 'Mastercard',
+      titular: 'TITULAR A',
+      comercio: 'MAGIC UNICENTER',
+      fecha: '2026-12-18',
+      hora: '13:43',
+      moneda: 'ARS',
+      monto: 21800,
+      cuotas: 1,
+    })
+    expect(a.comercio_raw).toBe('MAGIC UNICENTER       ')
+  })
+
+  it('cuotas, montos grandes y comercios con asterisco', () => {
+    const html = MAIL.bna5.html
+      .replace('<b>01</b>', '<b>12</b>')
+      .replace('21.800,00', '4.490.578,00')
+      .replace('MAGIC UNICENTER       ', 'MERPAGO*INGACOTPINTUR ')
+    const a = parseAvisoTarjeta({ ...MAIL.bna5, html })!
+    expect(a).toMatchObject({ resultado: 'ok', cuotas: 12, monto: 4490578, comercio: 'MERPAGO*INGACOTPINTUR' })
+  })
+
+  it.each(['DOLARES', 'DÓLARES', 'USD'])('moneda %s: dólares', (moneda) => {
+    expect(parseAvisoTarjeta(variant('<b>PESOS</b>', `<b>${moneda}</b>`))).toMatchObject({ resultado: 'ok', moneda: 'USD' })
+  })
+
+  it('un movimiento no aprobado se registra como ignorado', () => {
+    const a = parseAvisoTarjeta(variant('<b>APROBADA</b>', '<b>RECHAZADA</b>'))!
+    expect(a).toMatchObject({ resultado: 'ignorada', tipo_aviso: 'consumo' })
+    expect(a.motivo).toMatch(/RECHAZADA/)
+  })
+
+  it('una anulación se ignora; otro tipo desconocido queda como error para revisar', () => {
+    expect(parseAvisoTarjeta(variant('<b>COMPRA</b>', '<b>ANULACION</b>'))).toMatchObject({ resultado: 'ignorada', tipo_aviso: 'otro' })
+    expect(parseAvisoTarjeta(variant('<b>COMPRA</b>', '<b>ADELANTO EN EFECTIVO</b>'))).toMatchObject({ resultado: 'error', tipo_aviso: 'otro' })
+  })
+
+  it('importe 0: se registra como ignorado, no es una compra', () => {
+    expect(parseAvisoTarjeta(variant('21.800,00', '0,00'))).toMatchObject({ resultado: 'ignorada', monto: 0 })
+  })
+
+  it('el orden de los campos no importa', () => {
+    const html = MAIL.bna5.html.replace(
+      /(<li type="disc">&nbsp;Comercio:[^\n]*\n)([\s\S]*?)(<li type="disc">&nbsp;Hora:)/,
+      '$2$1$3',
+    )
+    expect(html).not.toBe(MAIL.bna5.html)
+    expect(parseAvisoTarjeta({ ...MAIL.bna5, html })).toMatchObject({ resultado: 'ok', comercio: 'MAGIC UNICENTER', monto: 21800 })
+  })
+})
+
 describe('comerciosSimilares', () => {
   it.each([
     ['MERPAGO*MERCADOLIB', 'MERPAGO*MERCADOLIBRE', true],

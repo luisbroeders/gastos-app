@@ -23,9 +23,9 @@
  */
 
 var CONSULTA_REMITENTES =
-  '{from:avisos-bbva-ar@bbva.com from:alertas@infomistarjetas.com} ' +
-  '{subject:"Compra aprobada" subject:"Novedades de tus transacciones"}'
-var REMITENTES = ['avisos-bbva-ar@bbva.com', 'alertas@infomistarjetas.com']
+  '{from:avisos-bbva-ar@bbva.com from:alertas@infomistarjetas.com from:alertas@misconsultas.com.ar} ' +
+  '{subject:"Compra aprobada" subject:"Novedades de tus transacciones" subject:"Aviso de consumo con tarjeta"}'
+var REMITENTES = ['avisos-bbva-ar@bbva.com', 'alertas@infomistarjetas.com', 'alertas@misconsultas.com.ar']
 var TAMANIO_LOTE = 25
 var SOLAPE_SEGUNDOS = 60 * 60
 var MAX_IDS_RECORDADOS = 200

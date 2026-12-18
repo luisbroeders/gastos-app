@@ -1,7 +1,8 @@
 # Carga automática de compras desde los avisos de Gmail
 
-Cuando BBVA o Prisma/Payway mandan un mail de aviso de consumo, la app crea la compra con tarjeta
-sola. Funciona así:
+Cuando BBVA, Prisma/Payway o la Mastercard de Banco Nación (MisConsultas,
+`alertas@misconsultas.com.ar`) mandan un mail de aviso de consumo, la app crea la compra con
+tarjeta sola. Funciona así:
 
 ```
 Gmail ──(cada 5 min)──> Google Apps Script ──POST──> Supabase Edge Function ──> compras_tarjeta
@@ -42,6 +43,9 @@ de las compras, y si las columnas no existen, Supabase las rechaza.
    - crea las tablas `tarjetas_alias` y `notificaciones_tarjeta`, con sus permisos;
    - crea el trigger que completa la tarjeta de las compras cuando asignás un alias;
    - carga los alias iniciales: `7942` y `7934` → Visa BBVA, `9864` → Mastercard BBVA.
+
+   Para los avisos de Banco Nación, corré también `supabase/migracion_avisos_bna.sql` (suma la fuente
+   `bna`) y asigná la terminación de la tarjeta a **Mastercard BNA** en el Dashboard.
 4. Verificá los alias:
    ```sql
    select last4, tarjeta from tarjetas_alias where deleted = 0 order by last4;
@@ -214,7 +218,10 @@ fecha y monto (ver "Reglas que aplica la función").
   orden en que lleguen BBVA y Prisma. Dos avisos de la **misma** fuente son siempre dos compras
   distintas.
 - BBVA no informa cuotas: la compra queda con la marca "¿cuotas?" hasta que llega el aviso de Prisma
-  o la editás. Una compra cargada a mano nunca se modifica: el aviso solo se vincula.
+  o la editás. Banco Nación sí las informa ("Cantidad cuotas").
+- Banco Nación manda un solo aviso por consumo (no tiene gemelo). Solo se carga el tipo de movimiento
+  **COMPRA** con estado **APROBADA**; una anulación o un rechazo se registran sin crear nada, y otro
+  tipo de movimiento queda en **Tarjeta → Avisos** para revisar. Una compra cargada a mano nunca se modifica: el aviso solo se vincula.
 - Si editaste una compra, los avisos posteriores no la modifican. Si la borraste, no la vuelven a
   crear.
 - Las compras en **dólares** (`U$S`, `US$`, `USD`) se cargan igual que una compra en dólares hecha

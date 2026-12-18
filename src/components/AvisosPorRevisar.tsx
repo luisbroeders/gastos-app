@@ -16,6 +16,8 @@ import { fechaCorta, importe } from '../formato'
 import { EditCompraTarjetaModal } from './EditCompraTarjetaModal'
 import type { CompraTarjeta, NotificacionTarjeta } from '../types'
 
+const SOURCE_LABEL: Record<string, string> = { bbva: 'BBVA', prisma: 'Prisma', bna: 'BNA' }
+
 interface Props {
   householdId: string
   userId: string
@@ -194,7 +196,7 @@ export function AvisosPorRevisar({ householdId, userId, userName }: Props) {
                 {a.comercio_raw?.replace(/\s+/g, ' ').trim() || 'Aviso sin detalle'}
               </span>
               <span className="rev-item-sub">
-                {a.fuente === 'bbva' ? 'BBVA' : 'Prisma'}
+                {SOURCE_LABEL[a.fuente] ?? a.fuente}
                 {a.tipo_aviso === 'debito_automatico' ? ' · débito automático' : ''}
                 {a.fecha ? ` · ${fechaCorta(a.fecha)}${a.hora ? ` ${a.hora.slice(0, 5)}` : ''}` : ''}
                 {a.tarjeta_last4 ? ` · tarjeta ···${a.tarjeta_last4}` : ''}

@@ -159,7 +159,7 @@ export interface TarjetaAlias {
   synced: 0 | 1 // solo local
 }
 
-export type FuenteAviso = 'bbva' | 'prisma'
+export type FuenteAviso = 'bbva' | 'prisma' | 'bna'
 export type EstadoAviso = 'vinculada' | 'sin_tarjeta' | 'ignorada' | 'error' | 'descartada'
 
 /** Un mail de aviso procesado (tabla notificaciones_tarjeta; se lee online, no se guarda en Dexie). */

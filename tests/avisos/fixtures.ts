@@ -8,6 +8,7 @@ const html = (archivo: string) => readFileSync(dir + archivo, 'utf8')
 
 const BBVA = 'avisos-bbva-ar@bbva.com'
 const PRISMA = 'alertas@infomistarjetas.com'
+const BNA = 'alertas@misconsultas.com.ar'
 
 /** Los 4 ejemplos reales (3 consumos distintos: #1 y #2 son el mismo). */
 export const MAIL = {
@@ -38,5 +39,12 @@ export const MAIL = {
     subject: 'Novedades de tus transacciones',
     date_iso: '2026-12-05T21:43:13.000Z',
     html: html('prisma-debito-7934-usd.html'),
+  },
+  bna5: {
+    message_id: 'bna-5',
+    from: BNA,
+    subject: 'Aviso de consumo con tarjeta',
+    date_iso: '2026-12-18T16:43:08.000Z',
+    html: html('bna-mastercard-9573-magic-unicenter.html'),
   },
 } satisfies Record<string, MensajeEntrante>

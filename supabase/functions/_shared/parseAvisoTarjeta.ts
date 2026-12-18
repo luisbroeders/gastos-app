@@ -8,9 +8,10 @@
 // Formatos soportados:
 //   - BBVA (avisos-bbva-ar@bbva.com, "Compra aprobada")
 //   - Prisma/Payway (alertas@infomistarjetas.com, "Novedades de tus transacciones")
+//   - BNA Mastercard via MisConsultas/Fiserv (alertas@misconsultas.com.ar, "Aviso de consumo con tarjeta")
 // ---------------------------------------------------------------------------
 
-export type FuenteAviso = 'bbva' | 'prisma'
+export type FuenteAviso = 'bbva' | 'prisma' | 'bna'
 export type TipoAviso = 'consumo' | 'debito_automatico' | 'otro'
 export type MonedaAviso = 'ARS' | 'USD'
 
@@ -43,6 +44,7 @@ export interface MailEntrante {
 export const REMITENTES: Record<string, FuenteAviso> = {
   'avisos-bbva-ar@bbva.com': 'bbva',
   'alertas@infomistarjetas.com': 'prisma',
+  'alertas@misconsultas.com.ar': 'bna',
 }
 
 /** Fuente según el remitente ("Nombre <mail>" o "mail"); null si no es uno de los conocidos. */
@@ -242,6 +244,81 @@ function comercioCrudoPrisma(html: string): string | null {
   return m ? m[1].replace(/^\s+/, '') : null
 }
 
+// ---------- BNA Mastercard (MisConsultas / Fiserv) ----------
+
+// The notice is a list of "Label: value" items. Each field is read by its label, up to
+// the next known label, so the order of the items does not matter.
+const BNA_LABELS = [
+  'Tipo de Movimiento',
+  'Comercio',
+  'Importe',
+  'Moneda',
+  'Fecha',
+  'Hora',
+  'Cantidad cuotas',
+  'Estado',
+  '[UÚ]ltimos 4 d[ií]gitos de la tarjeta',
+  'Ubicaci[oó]n',
+]
+const BNA_END = `(?=\\s+(?:${BNA_LABELS.join('|')}):|\\s+Si desea obtener|$)`
+
+function bnaField(text: string, label: string): string | null {
+  const m = new RegExp(`(?:^|\\s)${label}:\\s*(.*?)\\s*${BNA_END}`, 'i').exec(text)
+  return m && m[1] ? m[1] : null
+}
+
+function bnaCurrency(value: string | null): MonedaAviso | null {
+  const v = (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim()
+  if (v === 'PESOS' || v === 'ARS' || v === '$') return 'ARS'
+  if (v.startsWith('DOLAR') || v === 'USD' || v === 'U$S' || v === 'US$') return 'USD'
+  return null
+}
+
+function parseBna(text: string, html: string): AvisoParseado {
+  const r = base('bna', text)
+  const kind = bnaField(text, 'Tipo de Movimiento')
+  const state = bnaField(text, 'Estado')
+  const amount = bnaField(text, 'Importe')
+  const date = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(bnaField(text, 'Fecha') ?? '')
+  const time = /^(\d{1,2}):(\d{2})/.exec(bnaField(text, 'Hora') ?? '')
+  const installments = bnaField(text, 'Cantidad cuotas')
+  const last4 = /^\d{4}$/.exec(bnaField(text, '[UÚ]ltimos 4 d[ií]gitos de la tarjeta') ?? '')
+  const merchant = bnaField(text, 'Comercio')
+
+  if (!kind) {
+    r.motivo = 'Plantilla de BNA desconocida: no se encontró el tipo de movimiento.'
+    return r
+  }
+  r.tarjeta_last4 = last4 ? last4[0] : null
+  r.marca = /Tarjeta\s+([A-Za-z]+)\s+emitida por/i.exec(text)?.[1] ?? null
+  r.titular = /^(.+?)\s+A trav[eé]s de nuestro sistema de alertas/i.exec(text)?.[1]?.trim() ?? null
+  r.comercio = merchant ? normalizarEspacios(merchant) : null
+  // Raw merchant from the HTML, keeping its padding spaces.
+  const rawMerchant = /Comercio:\s*<b>([\s\S]*?)<\/b>/i.exec(html)?.[1]
+  r.comercio_raw = rawMerchant !== undefined ? decodificarEntidades(rawMerchant) : merchant
+  r.fecha = date ? fechaISO(date[1], date[2], date[3]) : null
+  r.hora = time ? `${time[1].padStart(2, '0')}:${time[2]}` : null
+  r.moneda = bnaCurrency(bnaField(text, 'Moneda'))
+  r.monto = amount ? parseMontoArgentino(amount) : null
+  r.cuotas = installments && /^\d+$/.test(installments) ? Math.max(1, parseInt(installments, 10)) : null
+
+  if (!/^compra$/i.test(kind)) {
+    r.resultado = RE_NO_APROBADO.test(kind) ? 'ignorada' : 'error'
+    r.motivo = `Tipo de movimiento no soportado: "${kind}".`
+    return r
+  }
+  r.tipo_aviso = 'consumo'
+  if (!/^aprobad[ao]$/i.test(state ?? '')) {
+    r.resultado = 'ignorada'
+    r.motivo = `El movimiento no está aprobado (estado: "${state ?? 'desconocido'}").`
+  } else if (!r.fecha || r.monto === null || !r.moneda || !r.tarjeta_last4) {
+    r.motivo = 'No se pudo interpretar la fecha, el importe, la moneda o la tarjeta.'
+  } else {
+    r.resultado = 'ok'
+  }
+  return r
+}
+
 // ---------- Entrada principal ----------
 
 /**
@@ -252,7 +329,8 @@ export function parseAvisoTarjeta(mail: MailEntrante): AvisoParseado | null {
   const fuente = fuenteDeRemitente(mail.from)
   if (!fuente) return null
   const texto = htmlATexto(mail.html)
-  const aviso = fuente === 'bbva' ? parsearBBVA(mail, texto) : parsearPrisma(mail, texto, mail.html)
+  const aviso =
+    fuente === 'bbva' ? parsearBBVA(mail, texto) : fuente === 'bna' ? parseBna(texto, mail.html) : parsearPrisma(mail, texto, mail.html)
   // A zero amount is not a purchase (card check, toll pre-authorization): keep the
   // notice for the record, but never create a purchase from it.
   if (aviso.resultado === 'ok' && aviso.monto === 0) {
