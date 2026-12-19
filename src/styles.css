@@ -898,3 +898,21 @@ header h1 {
 .wallet-op-main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 0.8rem; }
 .batch-row select, .categoria-actions select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
   border-radius: var(--radius-sm); padding: 6px 8px; font-size: 0.78rem; max-width: 50%; }
+
+/* ---------- Dashboard: collapsible sections ---------- */
+.categorias-admin.collapsible { border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 10px; }
+.categorias-admin.collapsible.open { padding-bottom: 18px; }
+.categorias-admin.collapsible h2 { margin: 0; }
+.collapsible-head {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  padding: 8px 0; background: none; border: none; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.collapsible-head > svg { flex: none; color: var(--text-muted); margin: 0; }
+.collapsible-title { flex: 1; }
+.collapsible-badge {
+  min-width: 22px; padding: 1px 7px; border-radius: 999px; text-align: center;
+  background: rgba(124, 108, 255, 0.2); color: var(--text); font-size: 0.75rem; font-weight: 700;
+}
+.collapsible-body { padding-top: 4px; }
+.collapsible-body[hidden] { display: none; }

@@ -5,6 +5,7 @@ import { db } from '../db'
 import { TARJETAS } from '../categories'
 import { borrarAliasTarjeta, guardarAliasTarjeta } from '../sync'
 import type { TarjetaAlias } from '../types'
+import { CollapsibleSection } from './CollapsibleSection'
 
 interface Props {
   householdId: string
@@ -52,8 +53,7 @@ export function AliasTarjetasAdmin({ householdId }: Props) {
   }
 
   return (
-    <div className="categorias-admin">
-      <h2>Tarjetas de los avisos por mail</h2>
+    <CollapsibleSection id="tarjetas-avisos" title="Tarjetas de los avisos por mail">
       <p className="categorias-hint">
         Los avisos de consumo solo informan los últimos 4 dígitos de la tarjeta. Acá indicás a qué tarjeta
         corresponde cada uno (también las adicionales). Si cargás o cambiás uno, las compras que llegaron sin
@@ -102,6 +102,6 @@ export function AliasTarjetasAdmin({ householdId }: Props) {
           ))}
         </ul>
       )}
-    </div>
+    </CollapsibleSection>
   )
 }

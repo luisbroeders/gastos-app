@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { db } from '../db'
 import { deleteCounterpartyRule, saveCounterpartyRule } from '../sync'
 import type { CounterpartyRule } from '../types'
+import { CollapsibleSection } from './CollapsibleSection'
 
 interface Props {
   householdId: string
@@ -44,8 +45,7 @@ export function CounterpartyRulesAdmin({ householdId, categorias }: Props) {
   }
 
   return (
-    <div className="categorias-admin">
-      <h2>Reglas por contraparte</h2>
+    <CollapsibleSection id="reglas-contraparte" title="Reglas por contraparte">
       <p className="categorias-hint">
         Categoría que reciben las transferencias y pagos importados según quién los recibe o envía. Se aprenden solas
         al vincular con un movimiento manual o al categorizar en lote.
@@ -91,6 +91,6 @@ export function CounterpartyRulesAdmin({ householdId, categorias }: Props) {
           ))}
         </ul>
       )}
-    </div>
+    </CollapsibleSection>
   )
 }

@@ -163,6 +163,10 @@ resumen.
     del último aviso procesado. Necesita conexión.
 
 ### Dashboard
+Cada sección se abre y se cierra tocando su título, y la app recuerda cuáles dejaste abiertas.
+Por categorizar y Billeteras digitales arrancan abiertas y muestran cuántos pendientes tienen; las
+de configuración (Categorías, Tarjetas, Titulares, Reglas) arrancan cerradas.
+
 - **Billeteras digitales**: reportes PDF de Naranja X recibidos por mail (o subidos a mano). Cada
   cuenta arranca **en prueba**: los reportes esperan tu confirmación hasta que activás la carga
   automática. Las transferencias entre **titulares propios** no se cargan, lo que ya cargaste a
@@ -246,6 +250,7 @@ gastos-app/
       AvisosPorRevisar.tsx       # avisos por mail a revisar (pestaña Tarjeta -> Avisos)
       WalletImports.tsx          # billeteras: cuentas, reportes, operaciones, subir PDF (Dashboard)
       BatchCategorize.tsx        # movimientos importados por categorizar (Dashboard)
+      CollapsibleSection.tsx     # sección colapsable del Dashboard (recuerda si está abierta)
       OwnHoldersAdmin.tsx        # ABM de titulares propios (Dashboard)
       CounterpartyRulesAdmin.tsx # ABM de reglas por contraparte (Dashboard)
   supabase/

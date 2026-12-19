@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { db } from '../db'
 import { deleteOwnHolder, saveOwnHolder } from '../sync'
 import type { OwnHolder } from '../types'
+import { CollapsibleSection } from './CollapsibleSection'
 
 interface Props {
   householdId: string
@@ -41,8 +42,7 @@ export function OwnHoldersAdmin({ householdId }: Props) {
   }
 
   return (
-    <div className="categorias-admin">
-      <h2>Titulares propios</h2>
+    <CollapsibleSection id="titulares-propios" title="Titulares propios">
       <p className="categorias-hint">
         Las transferencias desde o hacia estas personas se consideran movimientos entre cuentas propias y no se
         cargan. Se reconocen aunque el banco recorte o invierta el nombre.
@@ -75,6 +75,6 @@ export function OwnHoldersAdmin({ householdId }: Props) {
           ))}
         </ul>
       )}
-    </div>
+    </CollapsibleSection>
   )
 }

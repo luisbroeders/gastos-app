@@ -16,6 +16,7 @@ import { runSync } from '../sync'
 import { fechaCorta, pesos } from '../formato'
 import { fechaHoraCorta } from '../avisos'
 import type { WalletAccountRow, WalletDecision, WalletImportRow, WalletOperationRow } from '../types'
+import { CollapsibleSection } from './CollapsibleSection'
 
 interface Props {
   householdId: string
@@ -131,10 +132,12 @@ export function WalletImports({ householdId }: Props) {
   }
 
   return (
-    <div className="categorias-admin">
-      <h2>
-        <Wallet size={16} /> Billeteras digitales
-      </h2>
+    <CollapsibleSection
+      id="billeteras"
+      title={<><Wallet size={16} /> Billeteras digitales</>}
+      badge={imports?.filter((i) => i.estado === 'en_prueba').length}
+      defaultOpen
+    >
       <p className="categorias-hint">
         Los reportes en PDF de Naranja X que llegan por mail se procesan solos. Mientras una cuenta está en prueba,
         cada reporte espera tu confirmación; activá la carga automática cuando confíes en el resultado.
@@ -298,6 +301,6 @@ export function WalletImports({ householdId }: Props) {
           })}
         </ul>
       )}
-    </div>
+    </CollapsibleSection>
   )
 }

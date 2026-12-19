@@ -5,6 +5,7 @@ import { db } from '../db'
 import { categorizeMovements } from '../sync'
 import { counterpartiesOfMovements } from '../billeteras'
 import { fechaCorta, pesos } from '../formato'
+import { CollapsibleSection } from './CollapsibleSection'
 
 interface Props {
   householdId: string
@@ -55,10 +56,12 @@ export function BatchCategorize({ householdId, categorias }: Props) {
   }
 
   return (
-    <div className="categorias-admin">
-      <h2>
-        <Tags size={16} /> Por categorizar ({pending.length})
-      </h2>
+    <CollapsibleSection
+      id="por-categorizar"
+      title={<><Tags size={16} /> Por categorizar</>}
+      badge={pending.length}
+      defaultOpen
+    >
       <p className="categorias-hint">Movimientos importados que llegaron sin categoría.</p>
       <ul className="categorias-list">
         {pending.map((m) => (
@@ -87,6 +90,6 @@ export function BatchCategorize({ householdId, categorias }: Props) {
           Guardar {chosen.length > 0 ? `(${chosen.length})` : ''}
         </button>
       </div>
-    </div>
+    </CollapsibleSection>
   )
 }

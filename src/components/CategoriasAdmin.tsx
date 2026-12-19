@@ -4,6 +4,7 @@ import { Plus, Pencil, Trash2, Check, X } from 'lucide-react'
 import { db } from '../db'
 import { guardarCategoria, borrarCategoria } from '../sync'
 import type { Categoria } from '../types'
+import { CollapsibleSection } from './CollapsibleSection'
 
 interface Props {
   householdId: string
@@ -81,8 +82,7 @@ export function CategoriasAdmin({ householdId }: Props) {
   }
 
   return (
-    <div className="categorias-admin">
-      <h2>Categorías</h2>
+    <CollapsibleSection id="categorias" title="Categorías">
       <p className="categorias-hint">
         Se usan en el formulario de carga y en la clasificación automática por voz.
       </p>
@@ -146,6 +146,6 @@ export function CategoriasAdmin({ householdId }: Props) {
           ))}
         </ul>
       )}
-    </div>
+    </CollapsibleSection>
   )
 }
