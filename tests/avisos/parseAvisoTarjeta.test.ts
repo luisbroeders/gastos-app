@@ -6,6 +6,7 @@ import {
   parseAvisoTarjeta,
   parseMontoArgentino,
   comerciosSimilares,
+  fixNoticeYear,
 } from '../../supabase/functions/_shared/parseAvisoTarjeta'
 import { MAIL } from './fixtures'
 
@@ -177,6 +178,23 @@ describe('formato Prisma', () => {
   })
 })
 
+describe('fixNoticeYear', () => {
+  it('deja la fecha si está cerca de la del mail (también entre años)', () => {
+    expect(fixNoticeYear('2026-12-18', '2026-12-18T16:43:08.000Z')).toBe('2026-12-18')
+    expect(fixNoticeYear('2026-12-31', '2027-01-01T12:00:00.000Z')).toBe('2026-12-31')
+    expect(fixNoticeYear('2026-12-15', '2026-12-18T12:00:00.000Z')).toBe('2026-12-15')
+  })
+
+  it('corrige el año cuando el día y el mes coinciden con el mail', () => {
+    expect(fixNoticeYear('2025-12-18', '2026-12-19T00:33:49.000Z')).toBe('2026-12-18')
+    expect(fixNoticeYear('2026-12-31', '2026-01-01T12:00:00.000Z')).toBe('2025-12-31')
+  })
+
+  it('no inventa nada si la fecha no se parece a la del mail', () => {
+    expect(fixNoticeYear('2026-06-10', '2026-12-18T12:00:00.000Z')).toBe('2026-06-10')
+  })
+})
+
 describe('formato BNA (MisConsultas)', () => {
   const variant = (from: string, to: string) => ({ ...MAIL.bna5, html: MAIL.bna5.html.replace(from, to) })
 
@@ -201,6 +219,12 @@ describe('formato BNA (MisConsultas)', () => {
       cuotas: 1,
     })
     expect(a.comercio_raw).toBe('MAGIC UNICENTER       ')
+  })
+
+  it('año equivocado en el cuerpo ("18/12/2025" en un mail del 18/12/2026): se toma el del mail', () => {
+    // Real case: SHELL UGARTE notice of 18/12/2026, 21:33 (00:33 UTC of the 19th).
+    const a = parseAvisoTarjeta({ ...variant('18/12/2026', '18/12/2025'), date_iso: '2026-12-19T00:33:49.000Z' })!
+    expect(a).toMatchObject({ resultado: 'ok', fecha: '2026-12-18' })
   })
 
   it('cuotas, montos grandes y comercios con asterisco', () => {

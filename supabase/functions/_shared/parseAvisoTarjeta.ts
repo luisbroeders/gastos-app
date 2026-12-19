@@ -322,6 +322,32 @@ function parseBna(text: string, html: string): AvisoParseado {
 
 // ---------- Entrada principal ----------
 
+/** Days between two 'YYYY-MM-DD' dates (absolute value). */
+function daysApart(a: string, b: string): number {
+  return Math.abs(Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86_400_000
+}
+
+/** Max distance between the purchase date and the mail date before the year is considered wrong. */
+const MAX_DAYS_FROM_MAIL = 7
+
+/**
+ * Fixes a wrong year in the notice body (BNA sent "18/12/2025" in a mail received on
+ * 18/12/2026). If the body date is far from the mail date but the same day and month in a
+ * year next to the mail's lands close to it, that year is used. Otherwise it is left as is.
+ */
+export function fixNoticeYear(date: string, mailIso: string): string {
+  const t = Date.parse(mailIso)
+  if (!Number.isFinite(t)) return date
+  const mailDay = new Date(t - 3 * 60 * 60 * 1000).toISOString().slice(0, 10) // Argentina, UTC-3
+  if (daysApart(date, mailDay) <= MAX_DAYS_FROM_MAIL) return date
+  const mailYear = Number(mailDay.slice(0, 4))
+  for (const year of [mailYear, mailYear - 1, mailYear + 1]) {
+    const candidate = `${year}${date.slice(4)}`
+    if (!Number.isNaN(Date.parse(candidate + 'T00:00:00Z')) && daysApart(candidate, mailDay) <= MAX_DAYS_FROM_MAIL) return candidate
+  }
+  return date
+}
+
 /**
  * Lee un mail de aviso. Devuelve null si el remitente no es uno de los
  * soportados (la Edge Function lo rechaza sin guardarlo).
@@ -332,6 +358,7 @@ export function parseAvisoTarjeta(mail: MailEntrante): AvisoParseado | null {
   const texto = htmlATexto(mail.html)
   const aviso =
     fuente === 'bbva' ? parsearBBVA(mail, texto) : fuente === 'bna' ? parseBna(texto, mail.html) : parsearPrisma(mail, texto, mail.html)
+  if (aviso.fecha) aviso.fecha = fixNoticeYear(aviso.fecha, mail.date_iso)
   // A zero amount is not a purchase (card check, toll pre-authorization): keep the
   // notice for the record, but never create a purchase from it.
   if (aviso.resultado === 'ok' && aviso.monto === 0) {
