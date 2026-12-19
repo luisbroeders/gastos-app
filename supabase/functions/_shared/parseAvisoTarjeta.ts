@@ -150,8 +150,9 @@ function base(fuente: FuenteAviso, texto: string): AvisoParseado {
 // Dos variantes reales:
 //   adicional: "...un pago con la tarjeta de crédito Visa terminada en 7942, a nombre de TITULAR. dd/mm/yyyy ..."
 //   titular:   "...un pago con tu tarjeta de crédito Visa terminada en 7959. dd/mm/yyyy ..." (sin "a nombre de")
+//   (sometimes with a space before the period: "terminada en 7959 . dd/mm/yyyy")
 const RE_BBVA =
-  /se realiz[oó] un pago con (?:la|tu) tarjeta de (cr[eé]dito|d[eé]bito) ([A-Za-z][A-Za-z ]*?) terminada en (\d{4})(?:, a nombre de (.+?))?\.?\s+(\d{2})\/(\d{2})\/(\d{4})\s+(.+?)\s+(ARS|USD|U\$S|US\$)\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/i
+  /se realiz[oó] un pago con (?:la|tu) tarjeta de (cr[eé]dito|d[eé]bito) ([A-Za-z][A-Za-z ]*?) terminada en (\d{4})\s*(?:, a nombre de (.+?))?\s*\.?\s+(\d{2})\/(\d{2})\/(\d{4})\s+(.+?)\s+(ARS|USD|U\$S|US\$)\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/i
 
 function parsearBBVA(mail: MailEntrante, texto: string): AvisoParseado {
   const r = base('bbva', texto)

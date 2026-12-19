@@ -228,9 +228,47 @@ function elegirCoincidencia(aviso: AvisoParseado, candidatas: CompraCandidata[],
   )[0]
 }
 
+// Subscription and digital services charged by automatic debit: always a single payment.
+// BBVA notices do not say whether a charge is an automatic debit, nor its installments, so
+// these merchants are recognized by name (compared in comercioComparable form: uppercase
+// letters and digits only, e.g. "GOOGLE *YouTubePre" -> "GOOGLEYOUTUBEPRE").
+export const SUBSCRIPTION_MERCHANTS = [
+  'SPOTIFY',
+  'YOUTUBE',
+  'GOOGLE',
+  'NETFLIX',
+  'DISNEY',
+  'HBO',
+  'PRIMEVIDEO',
+  'AMAZONPRIME',
+  'PARAMOUNT',
+  'CRUNCHYROLL',
+  'DEEZER',
+  'APPLECOM',
+  'ITUNES',
+  'ICLOUD',
+  'MICROSOFT',
+  'XBOX',
+  'PLAYSTATION',
+  'ANTHROPIC',
+  'OPENAI',
+  'CHATGPT',
+  'DROPBOX',
+  'ADOBE',
+  'CANVA',
+]
+
+/** True if the merchant is a subscription / digital service from SUBSCRIPTION_MERCHANTS. */
+export function esComercioSuscripcion(comercio: string | null | undefined): boolean {
+  const c = comercioComparable(comercio)
+  return c !== '' && SUBSCRIPTION_MERCHANTS.some((m) => c.includes(m))
+}
+
 /** Cuotas que corresponden según el aviso (las compras en dólares van siempre en 1 pago, como en la carga manual). */
 function cuotasDelAviso(aviso: AvisoParseado): { cuotas: number; confirmadas: boolean } {
   if (aviso.moneda === 'USD') return { cuotas: 1, confirmadas: true }
+  // A subscription is always one payment, even if the notice does not say (BBVA).
+  if (aviso.cuotas === null && esComercioSuscripcion(aviso.comercio)) return { cuotas: 1, confirmadas: true }
   if (aviso.cuotas === null) return { cuotas: 1, confirmadas: false }
   return { cuotas: Math.max(1, aviso.cuotas), confirmadas: true }
 }

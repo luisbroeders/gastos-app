@@ -94,6 +94,18 @@ describe('formato BBVA', () => {
     })
   })
 
+  it('tarjeta del titular con un espacio antes del punto ("terminada en 7959 .")', () => {
+    // Real variant (MINISO notice, 18/12/2026).
+    const html = MAIL.bbva1.html.replace(
+      'un pago con <strong>la tarjeta de cr&eacute;dito Visa terminada en 7942, </strong>a nombre de <strong>TITULAR B.</strong>',
+      'un pago con <strong>tu tarjeta de cr&eacute;dito Visa terminada en 7959 </strong>.'
+    )
+    expect(html).not.toBe(MAIL.bbva1.html)
+    expect(parseAvisoTarjeta({ ...MAIL.bbva1, html })).toMatchObject({
+      resultado: 'ok', tarjeta_last4: '7959', titular: null, comercio: 'MERPAGO*MERCADOLIB', fecha: '2026-12-06', monto: 59000,
+    })
+  })
+
   it('tarjeta del titular con importe en dólares', () => {
     const html = MAIL.bbva1.html
       .replace(

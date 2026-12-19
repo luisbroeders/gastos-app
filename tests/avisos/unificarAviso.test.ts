@@ -67,6 +67,22 @@ function compraManual(datos: Partial<CompraEnMemoria>): CompraEnMemoria {
   }
 }
 
+describe('suscripciones (débitos automáticos) en avisos de BBVA', () => {
+  it.each(['Spotify P4AB9FAC94', 'GOOGLE *YouTubePre', 'MICROSOFT*XBOX GAM', 'NETFLIX.COM', 'ANTHROPIC* CLAUDE'])(
+    '%s -> 1 cuota confirmada',
+    async (comercio) => {
+      await procesar(bbvaCon('sub', { comercio }))
+      expect(activas()).toHaveLength(1)
+      expect(activas()[0]).toMatchObject({ descripcion: comercio, cuotas: 1, cuotas_confirmadas: true })
+    }
+  )
+
+  it('un comercio que no es suscripción sigue con las cuotas sin confirmar', async () => {
+    await procesar(bbvaCon('no-sub', { comercio: 'DISCO SM 004' }))
+    expect(activas()[0]).toMatchObject({ cuotas: 1, cuotas_confirmadas: false })
+  })
+})
+
 describe('criterios de aceptación', () => {
   it('1. BBVA (#1) y después Prisma (#2) -> una compra en 3 cuotas confirmadas con el comercio completo', async () => {
     await procesar(MAIL.bbva1)

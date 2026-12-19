@@ -223,6 +223,11 @@ fecha y monto (ver "Reglas que aplica la función").
   distintas.
 - BBVA no informa cuotas: la compra queda con la marca "¿cuotas?" hasta que llega el aviso de Prisma
   o la editás. Banco Nación sí las informa ("Cantidad cuotas").
+- Excepción: las suscripciones y servicios digitales (Spotify, YouTube/Google, Netflix, Disney, HBO,
+  Amazon Prime, Apple, Microsoft/Xbox, Anthropic, OpenAI, etc.) entran siempre en **1 cuota
+  confirmada**. La lista está en `SUBSCRIPTION_MERCHANTS`, en
+  `supabase/functions/_shared/unificarAviso.ts`; para sumar un servicio hay que agregarlo ahí y
+  volver a desplegar la función.
 - Banco Nación manda un solo aviso por consumo (no tiene gemelo). Solo se carga el tipo de movimiento
   **COMPRA** con estado **APROBADA**; una anulación o un rechazo se registran sin crear nada, y otro
   tipo de movimiento queda en **Tarjeta → Avisos** para revisar. Una compra cargada a mano nunca se modifica: el aviso solo se vincula.
